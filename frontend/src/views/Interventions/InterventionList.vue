@@ -1,109 +1,95 @@
 <template>
-  <v-container>
-    <v-data-table
-      :headers="table_headers"
-      :items="interventions"
-      :items-per-page="10"
-      class="elevation-1"
-      @click:row="(event, {item}) => open_intervention_detail(item.id)"
-    >
-      <template v-slot:item.traite="{ item }">
-        <v-chip :color="item.dateTraitementDefaillance ? 'green' : 'red'" dark>
-          {{ item.dateTraitementDefaillance ? 'Oui' : 'Non' }}
-        </v-chip>
-      </template>
-      <template v-slot:item.niveau="{ item }">
-        <v-chip :color="get_level_color(item.niveau)" dark>
-          {{ item.niveau }}
-        </v-chip>
-      </template>
-      <template v-slot:item.dateAssignation="{ item }">
-        {{ formatDate(item.dateAssignation) }}
-      </template>
-      <template v-slot:item.dateCloture="{ item }">
-        {{ formatDate(item.dateCloture) }}
-      </template>
-    </v-data-table>
-  </v-container>
+  <BaseListView title="Liste des Interventions" :headers="tableHeaders" :items="tempInterventions" :loading="loading"
+    :error-message="errorMessage" :show-create-button="false"
+    no-data-text="Aucune intervention enregistrée" no-data-icon="mdi-wrench-outline"
+    @row-click="handleRowClick" @clear-error="errorMessage = ''">
+    <!-- Colonne Date d'assignation -->
+    <template #item.dateAssignation="{ item }">
+      {{ formatDateTime(item.dateAssignation) }}
+    </template>
+
+    <!-- Colonne Date de clôture -->
+    <template #item.dateCloture="{ item }">
+      {{ item.dateCloture ? formatDateTime(item.dateCloture) : '-' }}
+    </template>
+  </BaseListView>
 </template>
 
-<script>
-import { ref, onMounted } from 'vue';
+<script setup>
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import api from '@/services/api';
+import BaseListView from '@/components/common/BaseListView.vue';
+import { useApi } from '@/composables/useApi';
+import { formatDateTime } from '@/utils/helpers';
+import { API_BASE_URL } from '@/utils/constants';
 
-export default {
-  name: 'InterventionList',
-  setup() {
-    const router = useRouter();
-    const interventions = ref([]);
-    const table_headers = [
-      {
-        title: 'Nom de l\' intervention',
-        align: 'start',
-        sortable: true,
-        value: 'nomIntervention'
-      },
-      {
-        title: 'Date d\'assignation',
-        align: 'center',
-        sortable: true,
-        value: 'dateAssignation'
-      },
-      {
-        title: 'Date de clôture',
-        align: 'center',
-        sortable: true,
-        value: 'dateCloture'
-      },
-      {
-        title: 'Temps estimé',
-        align: 'center',
-        sortable: true,
-        value: 'tempsEstime'
-      },
-    ];
+const router = useRouter();
+const api = useApi(API_BASE_URL);
 
-    const fetch_interventions = async () => {
-      try {
-        const response = await api.getInterventions();
-        interventions.value = response.data;
-      } catch (error) {
-        console.error("Error while fetching interventions:", error);
-      }
-    };
+const interventions = computed(() => api.data.value || []);
+const loading = computed(() => api.loading.value);
+const errorMessage = ref('');
 
-    const open_intervention_detail = (id) => {
-      router.push({ name: 'InterventionDetail', params: { id: id } });
-    };
-
-    const get_level_color = (niveau) => {
-      switch (niveau) {
-        case 'Critique':
-          return 'red';
-        case 'Majeur':
-          return 'orange';
-        default:
-          return 'green';
-      }
-    };
-
-    const formatDate = (dateString) => {
-      if (!dateString) return '';
-      const date = new Date(dateString);
-      const options = { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-      return date.toLocaleDateString(undefined, options);
-    };
-
-    onMounted(fetch_interventions);
-
-    return {
-      interventions,
-      table_headers,
-      get_level_color,
-      open_intervention_detail,
-      formatDate,
-    };
+const tempInterventions = [
+  {
+    id: 1,
+    nomIntervention: "Remplacement du filtre à air",
+    dateAssignation: "2024-06-10T09:30:00Z",
+    dateCloture: "2024-06-12T15:45:00Z",
+    tempsEstime: "4 heures"
   },
-}
+  {
+    id: 2,
+    nomIntervention: "Réparation de la pompe hydraulique",
+    dateAssignation: "2024-06-11T11:00:00Z",
+    dateCloture: null,
+    tempsEstime: "6 heures"
+  },
+  {
+    id: 3,
+    nomIntervention: "Inspection générale de la machine CNC",
+    dateAssignation: "2024-06-09T08:15:00Z",
+    dateCloture: "2024-06-10T12:30:00Z",
+    tempsEstime: "3 heures"
+  }
+];
+
+const tableHeaders = [
+  {
+    title: "Nom de l'intervention",
+    align: 'start',
+    sortable: true,
+    key: 'nomIntervention'
+  },
+  {
+    title: "Date d'assignation",
+    align: 'center',
+    sortable: true,
+    key: 'dateAssignation'
+  },
+  {
+    title: 'Date de clôture',
+    align: 'center',
+    sortable: true,
+    key: 'dateCloture'
+  },
+  {
+    title: 'Temps estimé',
+    align: 'center',
+    sortable: true,
+    key: 'tempsEstime'
+  }
+];
+
+const handleRowClick = (item) => {
+  router.push({ name: 'InterventionDetail', params: { id: item.id } });
+};
+
+onMounted(async () => {
+  try {
+    await api.get('interventions/');
+  } catch (error) {
+    errorMessage.value = 'Erreur lors du chargement des interventions';
+  }
+});
 </script>
