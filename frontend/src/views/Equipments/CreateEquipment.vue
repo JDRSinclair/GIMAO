@@ -2,355 +2,457 @@
   <v-app>
     <v-main>
       <v-container>
-        <h1 class="mb-4">Creer un Equipement</h1>
-        <v-form @submit.prevent="submit_form">
-          <v-text-field
-            v-model="form_data.reference"
-            label="Référence"
-            required
-            outlined
-            dense
-            class="mb-4"
-          ></v-text-field>
+        <BaseForm v-model="formData" title="Créer un Équipement" :loading="loading" :error-message="errorMessage"
+          :success-message="successMessage" :loading-message="loadingData ? 'Chargement des données...' : ''"
+          :validation-schema="validationSchema" submit-button-text="Créer un Équipement" :handleSubmit="handleSubmit"
+          actions-container-class="d-flex justify-end gap-2" :showActions="step === 6">
+          <template #default="{ validation }">
+            <v-stepper v-model="step" :steps="6" justify="center" alt-labels>
+              <v-stepper-header class="justify-center">
+                <v-stepper-item v-for="(label, index) in EQUIPMENT_CREATE_STEPS" :key="index" :value="index + 1"
+                  :complete="isStepComplete(index + 1)" :editable="isStepEditable(index + 1)"
+                  :color="isStepEditable(index + 1) ? 'primary' : undefined" @click="goToStep(index + 1)">
+                  <template #title>
+                    <span class="step-label">{{ label }}</span>
+                  </template>
+                </v-stepper-item>
+              </v-stepper-header>
 
-          <v-text-field
-            v-model="form_data.designation"
-            label="Désignation"
-            required
-            outlined
-            dense
-            class="mb-4"
-          ></v-text-field>
+              <v-stepper-window v-model="step" :steps="6" class="mb-4">
+                <!-- Étape 1: Informations générales -->
+                <v-stepper-window-item :value="1">
+                  <EquipmentFormFields v-model="formData" :equipment-models="equipmentModels"
+                    :fournisseurs="fournisseurs" :fabricants="fabricants" :familles="familles" :locations="locations"
+                    :consumables="consumables" :equipment-statuses="equipmentStatuses" :step="1" :show-location="false"
+                    :show-status="false" :show-consommables="false" :show-counters="false"
+                    @file-upload="handleFileUpload" @location-created="handleLocationCreated" />
+                </v-stepper-window-item>
 
-          <v-menu
-            ref="menu"
-            v-model="date_service_start_menu"
-            :close-on-content-click="false"
-            transition="scale-transition"
-            offset-y
-            min-width="auto"
-          >
-            <template v-slot:activator="{ on, attrs }">
-              <v-text-field
-                v-model="form_data.dateMiseEnService"
-                label="Date de mise en service"
-                prepend-icon="mdi-calendar"
-                readonly
-                v-bind="attrs"
-                v-on="on"
-                outlined
-                dense
-                class="mb-4"
-              ></v-text-field>
-            </template>
-            <v-date-picker
-              v-model="form_data.dateMiseEnService"
-              @input="date_service_start_menu = false"
-              no-title
-              scrollable
-            >
-              <v-spacer></v-spacer>
-              <v-btn text color="primary" @click="date_service_start_menu = false">
-                Cancel
-              </v-btn>
-              <v-btn text color="primary" @click="$refs.menu.save(form_data.dateMiseEnService)">
-                OK
-              </v-btn>
-            </v-date-picker>
-          </v-menu>
+                <!-- Étape 2: Fournisseur et Fabricant -->
+                <v-stepper-window-item :value="2">
+                  <EquipmentFormFields v-model="formData" :equipment-models="equipmentModels"
+                    :fournisseurs="fournisseurs" :fabricants="fabricants" :familles="familles" :locations="locations"
+                    :consumables="consumables" :equipment-statuses="equipmentStatuses" :step="2" :show-location="false"
+                    :show-status="false" :show-consommables="false" :show-counters="false"
+                    @file-upload="handleFileUpload" @location-created="handleLocationCreated" />
+                </v-stepper-window-item>
 
-          <v-text-field
-            v-model="form_data.prixAchat"
-            label="Prix Achat"
-            type="number"
-            outlined
-            dense
-            class="mb-4"
-          ></v-text-field>
+                <!-- Étape 3: Localisation -->
+                <v-stepper-window-item :value="3">
+                  <EquipmentFormFields v-model="formData" :equipment-models="equipmentModels"
+                    :fournisseurs="fournisseurs" :fabricants="fabricants" :familles="familles" :locations="locations"
+                    :consumables="consumables" :equipment-statuses="equipmentStatuses" :step="3" :show-status="false"
+                    :show-consommables="false" :show-counters="false" @file-upload="handleFileUpload"
+                    @location-created="handleLocationCreated" />
+                </v-stepper-window-item>
 
-          <v-file-input
-            label="Image de l'Equipement"
-            outlined
-            dense
-            class="mb-4"
-            @change="handle_file_upload"
-          ></v-file-input>
+                <!-- Étape 4: Statut -->
+                <v-stepper-window-item :value="4">
+                  <EquipmentFormFields v-model="formData" :equipment-models="equipmentModels"
+                    :fournisseurs="fournisseurs" :fabricants="fabricants" :familles="familles" :locations="locations"
+                    :consumables="consumables" :equipment-statuses="equipmentStatuses" :step="4" :show-location="false"
+                    :show-consommables="false" :show-counters="false" @file-upload="handleFileUpload"
+                    @location-created="handleLocationCreated" />
+                </v-stepper-window-item>
 
-          <v-text-field
-            v-model="form_data.joursIntervalleMaintenance"
-            label="Intervalle de la maintenance (jours)"
-            type="number"
-            outlined
-            dense
-            class="mb-4"
-          ></v-text-field>
+                <!-- Étape 5: Consommables -->
+                <v-stepper-window-item :value="5">
+                  <v-select v-model="formData.consommables" :items="consumables" item-title="designation"
+                    item-value="id" multiple chips label="Consommables" />
+                </v-stepper-window-item>
 
-          <v-switch
-            v-model="form_data.preventifGlissant"
-            label="Intervention Préventive Glissante"
-            class="mb-4"
-          ></v-switch>
+                <!-- Étape 6: Compteurs -->
+                <v-stepper-window-item :value="6">
+                  <!-- Liste des compteurs déjà ajoutés -->
+                  <v-sheet v-if="formData.compteurs.length > 0 && !showCounterForm" class="pa-4 mb-4" elevation="2"
+                    rounded>
+                    <h4 class="mb-3">Compteurs ajoutés ({{ formData.compteurs.length }})</h4>
 
-          <v-select
-            v-model="form_data.modeleEquipement"
-            :items="equipment_models"
-            item-text="nomModeleEquipement"
-            item-title="nomModeleEquipement"
-            item-value="id"
-            label="Modele de l'Equipement"
-            outlined
-            dense
-            class="mb-4"
-          ></v-select>
+                    <v-list dense>
+                      <v-list-item v-for="(compteur, index) in formData.compteurs" :key="index" class="mb-2 pa-3"
+                        elevation="1" rounded>
+                        <template #prepend>
+                          <v-icon color="primary">mdi-counter</v-icon>
+                        </template>
 
-          <v-select
-            v-model="form_data.fournisseur"
-            :items="suppliers"
-            item-text="nomFournisseur"
-            item-title="nomFournisseur"
-            item-value="id"
-            label="Fournisseur"
-            outlined
-            dense
-            class="mb-4"
-          ></v-select>
+                        <v-list-item-title class="font-weight-medium">
+                          {{ compteur.nom }}
+                        </v-list-item-title>
 
-          <div>
-            <h3 class="mb-2">Selectionner un lieu</h3>
-            <p v-if="!locations_with_all || locations_with_all.length === 0">Pas de données disponibles.</p>
-            <v-treeview
-              v-else
-              :items="locations_with_all"
-              item-key="id"
-              :open-on-click="false"
-              item-text="nomLieu"
-              rounded
-              hoverable
-              activatable
-              dense
-            >
-              <template v-slot:prepend="{ item, open }">
-                <v-icon
-                  v-if="item.children && item.children.length > 0 && item.nomLieu !== 'Tous'"
-                  @click.stop="toggle_node(item)"
-                  :class="{ 'rotate-icon': open }"
-                >
-                  {{ open ? 'mdi-triangle-down' : 'mdi-triangle-right' }}
-                </v-icon>
-                <span v-else class="tree-icon-placeholder"></span>
-                <span @click="on_click_equipment(item)">{{ item.nomLieu }}</span>
-              </template>
-              <template v-slot:label="{ item }">
-                <span class="text-caption ml-2">{{ item.typeLieu }}</span>
-              </template>
-            </v-treeview>
-          </div>
+                        <v-list-item-subtitle>
+                          Intervalle: {{ compteur.intervalle }} {{ compteur.unite }} |
+                          Plan: {{ compteur.planMaintenance?.nom || 'Aucun' }}
+                          <v-chip v-if="compteur.estPrincipal" size="x-small" color="primary"
+                            class="ml-2">Principal</v-chip>
+                          <v-chip v-if="compteur.estGlissant" size="x-small" color="info" class="ml-1">Glissant</v-chip>
+                        </v-list-item-subtitle>
 
-          <div class="mt-4">
-            <h3 class="mb-2">Consommables Associés</h3>
-            <v-select
-              v-model="selected_consumables"
-              :items="consumables"
-              item-text="designation"
-              item-title="designation"
-              item-value="id"
-              label="Selectionner le consommable"
-              multiple
-              chips
-              outlined
-              dense
-            ></v-select>
-          </div>
+                        <template #append>
+                          <v-btn icon="mdi-pencil" size="small" variant="text" color="primary"
+                            @click="internalHandleCounterEdit(compteur)" />
+                          <v-btn icon="mdi-delete" size="small" variant="text" color="error"
+                            @click="handleCounterDelete(compteur)" />
+                        </template>
+                      </v-list-item>
+                    </v-list>
 
-          <v-row justify="end">
-            <v-btn color="secondary" class="mt-4 rounded" @click="go_back" style="border-radius: 0; margin-right: 35px;" large>
-              Annuler
-            </v-btn>
-            <v-btn type="submit" color="primary" class="mt-4 rounded" style="border-radius: 0; margin-right: 35px;" large>
-              Creer un Equipement
-            </v-btn>
-          </v-row>
-        </v-form>
+                    <v-divider class="my-4" />
+
+                    <!-- Boutons d'action -->
+                    <v-row class="mt-4" justify="center">
+                      <v-btn color="primary" size="large" @click="handleCounterAdd" class="mr-2">
+                        <v-icon left>mdi-plus</v-icon>
+                        Ajouter un autre compteur
+                      </v-btn>
+                    </v-row>
+                  </v-sheet>
+
+                  <!-- Formulaire pour ajouter/éditer un compteur -->
+                  <CounterInlineForm v-if="showCounterForm" v-model="currentCounter" :existingPMs="existingPMs"
+                    :typesPM="typesPM" :consumables="consumables" :typesDocuments="typesDocuments"
+                    :isEditMode="editingCounterIndex >= 0" :isFirstCounter="formData.compteurs.length === 0"
+                    @save="internalSaveCurrentCounter" @cancel="cancelCounterForm" />
+                </v-stepper-window-item>
+
+                <!-- Navigation -->
+                <v-row justify="space-between" class="mt-4">
+                  <v-btn type="button" variant="text" @click="prevStep" :disabled="step === 1">
+                    Précédent
+                  </v-btn>
+
+                  <v-btn type="button" variant="text" color="primary" v-if="step < 6" @click="nextStep"
+                    :disabled="!canGoToNextStep(validation)">
+                    Suivant
+                  </v-btn>
+                </v-row>
+              </v-stepper-window>
+            </v-stepper>
+          </template>
+        </BaseForm>
       </v-container>
     </v-main>
+
+    <v-dialog v-model="showCounterDialog" max-width="1000px" @click:outside="closeCounterDialog">
+      <v-card>
+        <v-card-title>
+          {{ isEditMode ? 'Modifier un compteur' : 'Ajouter un compteur' }}
+        </v-card-title>
+        <v-card-text>
+          <CounterInlineForm v-model="currentCounter" :existingPMs="existingPMs" :typesPM="typesPM"
+            :consumables="consumables" :typesDocuments="typesDocuments" @save="saveCurrentCounter"
+            @cancel="closeCounterDialog" />
+        </v-card-text>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog v-model="showFabricantDialog" max-width="80%">
+      <FabricantForm @created="handleFabricantCreated" @close="showFabricantDialog = false" />
+    </v-dialog>
+
+    <v-dialog v-model="showFournisseurDialog" max-width="80%">
+      <FournisseurForm @created="handleFournisseurCreated" @close="showFournisseurDialog = false" />
+    </v-dialog>
+
+    <v-dialog v-model="showModeleDialog" max-width="80%">
+      <ModeleEquipementForm :fabricants="fabricants" @created="handleModeleCreated" @close="showModeleDialog = false"
+        @fabricant-created="handleFabricantCreated" />
+    </v-dialog>
+
+    <v-dialog v-model="showFamilleDialog" max-width="50%">
+      <FamilleEquipementForm :families="familles" @created="handleFamilleCreated" @close="showFamilleDialog = false" />
+    </v-dialog>
   </v-app>
 </template>
 
-<script>
-import api from '@/services/api';
-import { ref, computed, reactive, onMounted, toRefs } from 'vue';
-import { useRouter } from 'vue-router';
-import { VTreeview } from 'vuetify/labs/VTreeview';
+<script setup>
+import { ref, onMounted } from 'vue';
+import { BaseForm } from '@/components/common';
+import { API_BASE_URL, EQUIPMENT_CREATE_STEPS } from '@/utils/constants';
+import { useEquipmentForm } from '@/composables/useEquipmentForm';
+import EquipmentFormFields from '@/components/Forms/EquipmentFormFields.vue';
+import CounterInlineForm from '@/components/Forms/CounterInlineForm.vue';
+import FabricantForm from '@/components/Forms/FabricantForm.vue';
+import FournisseurForm from '@/components/Forms/FournisseurForm.vue';
+import ModeleEquipementForm from '@/components/Forms/ModeleEquipementForm.vue';
+import FamilleEquipementForm from '@/components/Forms/FamilleEquipementForm.vue';
 
-export default {
-  name: 'CreateEquipment',
-  components: {
-    VTreeview,
+const {
+  formData,
+  loading,
+  loadingData,
+  errorMessage,
+  successMessage,
+  locations,
+  equipmentModels,
+  fournisseurs,
+  fabricants,
+  consumables,
+  familles,
+  typesPM,
+  typesDocuments,
+  equipmentStatuses,
+  currentCounter,
+  isCounterEditMode,
+  existingPMs,
+  showCounterDialog,
+  showFabricantDialog,
+  showFournisseurDialog,
+  showModeleDialog,
+  showFamilleDialog,
+  handleFileUpload,
+  fetchData,
+  handleCounterEdit,
+  handleCounterDelete,
+  saveCurrentCounter,
+  closeCounterDialog,
+  handleFabricantCreated,
+  handleFournisseurCreated,
+  handleModeleCreated,
+  handleFamilleCreated,
+  handleLocationCreated,
+  getEmptyCounter,
+  api,
+  router
+} = useEquipmentForm();
+
+const step = ref(1);
+const visitedSteps = ref([1]);
+const showCounterForm = ref(true);
+const editingCounterIndex = ref(-1);
+
+//Règles de validation par étape
+const validationSchema = {
+  step1: {
+    numSerie: [{ name: 'minLength', params: [1] }, { name: 'maxLength', params: [100] }],
+    designation: ['required', { name: 'maxLength', params: [100] }],
+    reference: [{ name: 'maxLength', params: [100] }],
+    dateMiseEnService: [],
+    prixAchat: ['numeric', 'positive'],
   },
-  setup() {
-    const router = useRouter();
-    const state = reactive({
-      form_data: {
-        reference: "",
-        designation: "",
-        dateCreation: new Date().toISOString(),
-        dateMiseEnService: new Date().toISOString().substr(0, 10),
-        prixAchat: null,
-        lienImageEquipement: null,
-        preventifGlissant: false,
-        joursIntervalleMaintenance: null,
-        createurEquipement: 1, 
-        lieu: null,
-        modeleEquipement: null,
-        fournisseur: null,
-      },
-      locations: [],
-      equipment_models: [],
-      suppliers: [],
-      consumables: [],
-      selected_consumables: [],
-      open_nodes: new Set(),
-      date_service_start_menu: false,
-    });
+  step2: {
 
-    const locations_with_all = computed(() => {
-      return [...state.locations];
-    });
-
-    const on_click_equipment = (item) => {
-      if (state.form_data.lieu && state.form_data.lieu.id === item.id) {
-        state.form_data.lieu = null;
-      } else {
-        state.form_data.lieu = item;
-      }
-    };
-
-    const toggle_node = (item) => {
-      if (state.open_nodes.has(item.id)) {
-        state.open_nodes.delete(item.id);
-      } else {
-        state.open_nodes.add(item.id);
-      }
-    };
-
-    const submit_form = async () => {
-      try {
-
-        state.form_data.dateCreation = new Date().toISOString();
-
-        if (!state.form_data.reference || !state.form_data.designation) {
-          return;
-        }
-
-        // Création de form_data
-        const form_data = new FormData();
-        for (const key in state.form_data) {
-          if (state.form_data[key] !== null && key !== "lienImageEquipement") {
-            if (key == "lieu" ) {
-              form_data.append(key, state.form_data.lieu.id.toString());
-            }
-            else {
-              form_data.append(key, state.form_data[key]);
-            }
-          }
-        }
-
-        // Vérification et ajout de l'image
-        if (state.form_data.lienImageEquipement instanceof File) {
-          form_data.append("lienImageEquipement", state.form_data.lienImageEquipement);
-        } else {
-          console.warn("Aucun fichier valide détecté.");
-        }
-
-       
-        for (let pair of form_data.entries()) {
-          console.log(pair[0], pair[1]);
-        }
-
-        // Envoi avec multipart/form-data
-        const response = await api.postEquipement(form_data, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-
-        if (response.status === 201) {
-
-          const equipement_id = response.data.reference; // Récupération de l'ID de l'équipement créé
-
-          // Création de l'objet InformationStatut
-          const information_statut_data = {
-            statutEquipement: "En fonctionnement",
-            dateChangement: new Date().toISOString(),
-            equipement: equipement_id,
-            informationStatutParent: null, // Ou une valeur par défaut si nécessaire
-            ModificateurStatut: 1, // ID fixe du modificateur
-          };
-
-          // Envoi de l'information de statut
-          const statut_response = await api.postInformationStatut(information_statut_data, {
-            headers: { "Content-Type": "application/json" },
-          });
-
-          if (statut_response.status === 201) {
-            for (const consumable_id of state.selected_consumables) {
-              await api.postConstituer({
-                equipement: equipement_id,
-                consommable: consumable_id
-              });
-            }
-          }
-
-          go_back();
-        } else {
-          console.log("Erreur lors de l'ajout de l'équipement.");
-        }
-      } catch (error) {
-        console.error("Erreur lors de la soumission du formulaire:", error);
-      }
-    };
-
-    const fetchData = async () => {
-      try {
-        const [locations_res, models_res, suppliers_res, consumables_res] = await Promise.all([
-          api.getLieuxHierarchy(),
-          api.getModeleEquipements(),
-          api.getFournisseurs(),
-          api.getConsommables()
-        ]);
-        state.locations = locations_res.data;
-        state.equipment_models = models_res.data;
-        state.suppliers = suppliers_res.data;
-        state.consumables = consumables_res.data;
-      } catch (error) {
-        console.error('Error loading data:', error);
-      }
-    };
-
-    const handle_file_upload = (event) => {
-      const file = event.target.files ? event.target.files[0] : event;
-      if (file) {
-        state.form_data.lienImageEquipement = file;
-      } else {
-        console.error("Aucun fichier sélectionné !");
-      }
-    };
-
-    const go_back = () => {
-      router.go(-1);
-    };
-
-    onMounted(() => {
-      fetchData();
-    });
-
-    return {
-      ...toRefs(state),
-      submit_form,
-      locations_with_all,
-      on_click_equipment,
-      toggle_node,
-      go_back,
-      handle_file_upload
-    };
+    modeleEquipement: ['required'],
+    fournisseur: ['required'],
+    fabricant: ['required'],
+    famille: ['required'],
   },
+  step3: {
+    lieu: ['required'],
+  },
+  step4: {
+    statut: ['required'],
+  },
+  step5: {
+  },
+  step6: {
+  }
 };
+
+const handleSubmit = async () => {
+  // Validation basique : au moins un compteur requis
+  if (formData.value.compteurs.length === 0) {
+    errorMessage.value = 'Au moins un compteur est requis';
+    step.value = 6;  // Rediriger vers l'étape des compteurs
+    return;
+  }
+
+  // Validation des compteurs
+  const invalidCounters = formData.value.compteurs.filter(c =>
+    !c.nom || !c.unite || c.intervalle === null || c.intervalle === undefined || c.intervalle <= 0
+  );
+
+  if (invalidCounters.length > 0) {
+    errorMessage.value = 'Tous les compteurs doivent avoir un nom, une unité et un intervalle positif';
+    step.value = 6;
+    return;
+  }
+
+  // Validation que le statut est défini
+  if (!formData.value.statut) {
+    errorMessage.value = 'Le statut de l\'équipement est requis';
+    step.value = 4;
+    return;
+  }
+
+  loading.value = true;
+  errorMessage.value = '';
+
+  try {
+    const fd = new FormData();
+
+    // Ajouter les champs simples
+    for (const key in formData.value) {
+      if (key === 'lieu') {
+        fd.append('lieu', formData.value.lieu?.id ?? '');
+      } else if (key === 'consommables') {
+        fd.append(key, JSON.stringify(formData.value[key]));
+      } else if (key === 'compteurs') {
+        const compteursData = formData.value.compteurs.map(c => ({
+          ...c,
+          // S'assurer que les valeurs numériques ne sont pas null
+          valeurCourante: c.valeurCourante ?? 0,
+          derniereIntervention: c.derniereIntervention ?? 0,
+          intervalle: c.intervalle ?? 0,
+          planMaintenance: {
+            ...c.planMaintenance,
+            documents: c.planMaintenance.documents.map(d => ({
+              titre: d.titre,
+              type: d.type
+            }))
+          }
+        }));
+        fd.append(key, JSON.stringify(compteursData));
+      } else if (key === 'lienImageEquipement') {
+        if (formData.value[key] instanceof File) {
+          fd.append('lienImageEquipement', formData.value[key]);
+        }
+      } else if (formData.value[key] !== null && formData.value[key] !== undefined) {
+        fd.append(key, formData.value[key]);
+      }
+    }
+
+    // Ajouter les fichiers des documents des plans de maintenance
+    formData.value.compteurs.forEach((compteur, compteurIndex) => {
+      compteur.planMaintenance.documents.forEach((doc, docIndex) => {
+        if (doc.file instanceof File) {
+          const fileKey = `compteur_${compteurIndex}_document_${docIndex}`;
+          fd.append(fileKey, doc.file);
+        }
+      });
+    });
+
+    await api.post('equipements/', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    successMessage.value = 'Équipement créé avec succès';
+
+    setTimeout(() => router.back(), 1500);
+
+  } catch (e) {
+    console.error('Erreur lors de la création:', e);
+    errorMessage.value = 'L\'équipement n\'a pas pu être créé. Veuillez vérifier les informations saisies.';
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleCounterAdd = () => {
+  editingCounterIndex.value = -1;
+  currentCounter.value = getEmptyCounter();
+  showCounterForm.value = true;
+};
+
+const internalHandleCounterEdit = (counter) => {
+  handleCounterEdit(counter);
+  editingCounterIndex.value = formData.value.compteurs.indexOf(counter);
+  showCounterForm.value = true;
+};
+
+const internalSaveCurrentCounter = () => {
+  const counterToSave = {
+    ...currentCounter.value,
+    planMaintenance: {
+      ...currentCounter.value.planMaintenance,
+      consommables: currentCounter.value.planMaintenance.consommables
+        .filter(c => c.consommable)
+        .map(c => ({ ...c })),
+      documents: currentCounter.value.planMaintenance.documents
+        .filter(d => d.titre || d.file)
+        .map(d => ({
+          titre: d.titre,
+          type: d.type,
+          file: d.file
+        }))
+    }
+  };
+
+  if (editingCounterIndex.value >= 0) {
+    formData.value.compteurs[editingCounterIndex.value] = counterToSave;
+  } else {
+    formData.value.compteurs.push(counterToSave);
+  }
+
+  if (counterToSave.planMaintenance.nom &&
+    !existingPMs.value.some(pm => pm.nom === counterToSave.planMaintenance.nom)) {
+    existingPMs.value.push({
+      nom: counterToSave.planMaintenance.nom,
+      type: counterToSave.planMaintenance.type,
+      consommables: [...counterToSave.planMaintenance.consommables],
+      documents: [...counterToSave.planMaintenance.documents]
+    });
+  }
+
+  showCounterForm.value = false;
+  editingCounterIndex.value = -1;
+  currentCounter.value = getEmptyCounter();
+};
+
+const cancelCounterForm = () => {
+  if (formData.value.compteurs.length > 0) {
+    showCounterForm.value = false;
+    editingCounterIndex.value = -1;
+    currentCounter.value = getEmptyCounter();
+  }
+};
+
+const nextStep = () => {
+  if (step.value < 6) {
+    step.value++;
+    if (!visitedSteps.value.includes(step.value)) {
+      visitedSteps.value.push(step.value);
+    }
+  }
+};
+
+const prevStep = () => {
+  if (step.value > 1) step.value--;
+};
+
+const goToStep = (targetStep) => {
+  if (isStepEditable(targetStep)) {
+    step.value = targetStep;
+  }
+};
+
+const isStepComplete = (stepNumber) => {
+  return visitedSteps.value.includes(stepNumber) && step.value > stepNumber;
+};
+
+const isStepEditable = (stepNumber) => {
+  return visitedSteps.value.includes(stepNumber);
+};
+
+const canGoToNextStep = (validation) => {
+  if (!validation) return true;
+  return validation.isStepValid(step.value, formData.value);
+};
+
+onMounted(async () => {
+  await fetchData()
+});
 </script>
+
+<style scoped>
+.step-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+:deep(.v-stepper-item--editable) {
+  cursor: pointer;
+}
+
+:deep(.v-stepper-item--editable .v-stepper-item__avatar) {
+  background-color: rgb(var(--v-theme-primary)) !important;
+  color: white !important;
+}
+
+:deep(.v-stepper-item--complete .v-stepper-item__avatar) {
+  background-color: rgb(var(--v-theme-primary)) !important;
+}
+
+:deep(.v-stepper-item--editable .step-label) {
+  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
+}
+</style>
