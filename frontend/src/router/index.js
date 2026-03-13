@@ -1,19 +1,29 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 // ---------------------------------------------------------------
+// AUTH
+import Login from '@/views/Auth/Login.vue'
+import SetPassword from '@/views/Auth/SetPassword.vue'
+
+// ---------------------------------------------------------------
 import Dashboard from '@/views/Dashboard/Dashboard.vue'
 import EquipmentList from '@/views/Equipments/EquipmentList.vue'
 import InterventionList from '@/views/Interventions/InterventionList.vue'
-import Technicians from '@/views/Technicians/Technicians.vue'
-import AccountManagement from '@/views/AccountManagement/AccountManagement.vue'
-import Orders from '@/views/Orders/Orders.vue'
+import AccountManagement from '@/views/Users/UserList.vue'
+import AfficherUser from '@/views/Users/UserDetail.vue'
+import ModifierUser from '@/views/Users/EditUser.vue'
+import CreerUser from '@/views/Users/CreateUser.vue'
 import Stocks from '@/views/Stocks/Stocks.vue'
+import CreateConsumable from '@/views/Stocks/CreateConsumable.vue'
+import EditConsumable from '@/views/Stocks/EditConsumable.vue'
+import ConsumableDetail from '@/views/Stocks/ConsumableDetail.vue'
 import FailureList from '@/views/Failures/FailureList.vue'
 
 
 // ---------------------------------------------------------------
 import InterventionDetail from '@/views/Interventions/InterventionDetail.vue'
 import CreateIntervention from '@/views/Interventions/CreateIntervention.vue'
+import EditIntervention from '@/views/Interventions/EditIntervention.vue'
 import AddDocumentIntervention from '@/views/Interventions/AddDocumentIntervention.vue'
 
 // ------------------------------------------------------------------
@@ -24,6 +34,7 @@ import EditEquipment from '@/views/Equipments/EditEquipment.vue'
 // ------------------------------------------------------------------
 import CreateFailure from '@/views/Failures/CreateFailure.vue'
 import FailureDetail from '@/views/Failures/FailureDetail.vue'
+import EditFailure from '@/views/Failures/EditFailure.vue'
 import AddDocumentFailure from '@/views/Failures/AddDocumentFailure.vue'
 
 // ------------------------------------------------------------------
@@ -41,19 +52,33 @@ import SupplierDetail from '@/views/DataManagement/Suppliers/SupplierDetail.vue'
 import CreateManufacturer from '@/views/DataManagement/Manufacturers/CreateManufacturer.vue'
 import ManufacturerList from '@/views/DataManagement/Manufacturers/ManufacturerList.vue'
 import ManufacturerDetail from '@/views/DataManagement/Manufacturers/ManufacturerDetail.vue'
-
-import ConsumableList from '@/views/DataManagement/Consumables/ConsumableList.vue'
-import CreateConsumable from '@/views/DataManagement/Consumables/CreateConsumable.vue'
-import ConsumableDetail from '@/views/DataManagement/Consumables/ConsumableDetail.vue'
+import EditManufacturer from '../views/DataManagement/Manufacturers/EditManufacturer.vue'
 
 import ModelEquipmentList from '@/views/DataManagement/EquipmentsModels/ModelEquipmentList.vue'
 import CreateModelEquipment from '@/views/DataManagement/EquipmentsModels/CreateModelEquipment.vue'
 import ModelEquipmentDetail from '@/views/DataManagement/EquipmentsModels/ModelEquipmentDetail.vue'
+import EditModelEquipment from '@/views/DataManagement/EquipmentsModels/EditModelEquipment.vue'
 
-
+import CounterDetail from '@/views/Equipments/Counters/CounterDetail.vue'
+import EditSupplier from '@/views/DataManagement/Suppliers/EditSupplier.vue'
 
 
 const routes = [
+  // Auth routes (publiques)
+  {
+    path: '/login',
+    name: 'Login',
+    component: Login,
+    meta: { public: true }
+  },
+  {
+    path: '/set-password',
+    name: 'SetPassword',
+    component: SetPassword,
+    meta: { public: true }
+  },
+
+  // Routes protégées
   {
     path: '/',
     name: 'Dashboard',
@@ -62,75 +87,137 @@ const routes = [
   },
 
   {
-    path: '/Technicians',
-    name: 'Technicians',
-    component: Technicians,
-    meta: { title: 'Techniciens' }
-  },
-  
-  {
-    path: '/AccountManagement',
-    name: 'AccountManagement',
+    path: '/UserList',
+    name: 'UserList',
     component: AccountManagement,
-    meta: { title: 'Gestion des Comptes' }
+    meta: {
+      title: 'Gestion des Comptes',
+      requiresPermissions: ['user:viewList']
+    }
   },
 
   {
-    path: '/Orders',
-    name: 'Orders',
-    component: Orders,
-    meta: { title: 'Commandes' }
-    
+    path: '/UserDetail/:id',
+    name: 'UserDetail',
+    component: AfficherUser,
+    props: true,
+    meta: {
+      title: 'Afficher un utilisateur',
+      requiresPermissions: ['user:viewDetail'],
+      checksIfSelf: true
+    }
   },
+
+  {
+    path: '/EditUser/:id',
+    name: 'EditUser',
+    component: ModifierUser,
+    props: true,
+    meta: { title: 'Modifier un utilisateur', requiresPermissions: ['user:edit'], checksIfSelf: true }
+  },
+
+  {
+    path: '/CreateUser',
+    name: 'CreateUser',
+    component: CreerUser,
+    meta: { title: 'Créer un utilisateur', requiresPermissions: ['user:create'] }
+  },
+
+
+  // Stocks & Consommables --------------------------------------------------------
 
   {
     path: '/stocks',
     name: 'Stocks',
     component: Stocks,
-    meta: { title: 'Stocks' }
+    meta: { title: 'Stocks', requiresPermissions: ['stock:view'] }
   },
 
-
-
-  // Consommables ------------------------------------------------------------------
-
-  {
-    path: '/ConsumableList',
-    name: 'ConsumableList',
-    component: ConsumableList,
-    meta: { title: 'Consommables' }
-  },
-  
   {
     path: '/CreateConsumable',
     name: 'CreateConsumable',
     component: CreateConsumable,
-    meta: { title: 'Creer un Consommable' }
+    meta: { title: 'Créer un consommable', requiresPermissions: ['cons:create'] }
   },
 
   {
-    path: '/ConsumableDetail/:id',
+    path: '/EditConsumable/:id',
+    name: 'EditConsumable',
+    component: EditConsumable,
+    props: true,
+    meta: { title: 'Modifier un consommable', requiresPermissions: ['cons:edit'] }
+  },
+
+  {
+    path: '/Consumable/:id',
     name: 'ConsumableDetail',
     component: ConsumableDetail,
     props: true,
-    meta: { title: 'Détails d\'un consommable' }
+    meta: { title: 'Détails du consommable', requiresPermissions: ['cons:viewDetail'] }
+  },
+
+  {
+    path: '/DeleteConsumable/:id',
+    name: 'DeleteConsumable',
+    component: CreateConsumable,
+    props: true,
+    meta: { title: 'Supprimer un consommable', requiresPermissions: ['cons:delete'] }
+  },
+
+  // Magasins
+  {
+    path: '/MagasinList',
+    name: 'MagasinList',
+    component: Stocks,
+    meta: { title: 'Magasins', requiresPermissions: ['mag:viewList'] }
+  },
+
+  {
+    path: '/MagasinDetail/:id',
+    name: 'MagasinDetail',
+    component: Stocks,
+    props: true,
+    meta: { title: 'Détails du magasin', requiresPermissions: ['mag:viewDetail'] }
+  },
+
+  {
+    path: '/CreateMagasin',
+    name: 'CreateMagasin',
+    component: Stocks,
+    meta: { title: 'Créer un magasin', requiresPermissions: ['mag:create'] }
+  },
+
+  {
+    path: '/EditMagasin/:id',
+    name: 'EditMagasin',
+    component: Stocks,
+    props: true,
+    meta: { title: 'Modifier un magasin', requiresPermissions: ['mag:edit'] }
+  },
+
+  {
+    path: '/DeleteMagasin/:id',
+    name: 'DeleteMagasin',
+    component: Stocks,
+    props: true,
+    meta: { title: 'Supprimer un magasin', requiresPermissions: ['mag:delete'] }
   },
 
 
-    // Fabricants ------------------------------------------------------------------
+  // Fabricants ------------------------------------------------------------------
 
   {
     path: '/ManufacturerList',
     name: 'ManufacturerList',
     component: ManufacturerList,
-    meta: { title: 'Fabricants' }
+    meta: { title: 'Fabricants', requiresPermissions: ['man:viewList'] }
   },
-  
+
   {
     path: '/CreateManufacturer',
     name: 'CreateManufacturer',
     component: CreateManufacturer,
-    meta: { title: 'Creer un Fabricant' }
+    meta: { title: 'Creer un Fabricant', requiresPermissions: ['man:create'] }
   },
 
   {
@@ -138,24 +225,30 @@ const routes = [
     name: 'ManufacturerDetail',
     component: ManufacturerDetail,
     props: true,
-    meta: { title: 'Détails d\'un fabricant' }
+    meta: { title: 'Détails d\'un fabricant', requiresPermissions: ['man:viewDetail'] }
+  },
+  {
+    path: '/EditManufacturer/:id',
+    name: 'EditManufacturer',
+    component: EditManufacturer,
+    props: true,
+    meta: { title: 'Modifier un Fabricant', requiresPermissions: ['man:edit'] }
   },
 
-
-    // Fournisseurs ------------------------------------------------------------------
+  // Fournisseurs ------------------------------------------------------------------
 
   {
     path: '/SupplierList',
     name: 'SupplierList',
     component: SupplierList,
-    meta: { title: 'Fournisseurs' }
+    meta: { title: 'Fournisseurs', requiresPermissions: ['sup:viewList'] }
   },
 
   {
     path: '/CreateSupplier',
     name: 'CreateSupplier',
     component: CreateSupplier,
-    meta: { title: 'Creer un Fournisseur' }
+    meta: { title: 'Creer un Fournisseur', requiresPermissions: ['sup:create'] }
   },
 
   {
@@ -163,7 +256,14 @@ const routes = [
     name: 'SupplierDetail',
     component: SupplierDetail,
     props: true,
-    meta: { title: 'Détails d\'un Fournisseur' }
+    meta: { title: 'Détails d\'un Fournisseur', requiresPermissions: ['sup:viewDetail'] }
+  },
+  {
+    path: '/EditSupplier/:id',
+    name: 'EditSupplier',
+    component: EditSupplier,
+    props: true,
+    meta: { title: 'Modifier un Fournisseur', requiresPermissions: ['sup:edit'] }
   },
 
 
@@ -174,31 +274,39 @@ const routes = [
     path: '/DataManagement',
     name: 'DataManagement',
     component: DataManagement,
-    meta: { title: 'Gestion des données' }
+    meta: { title: 'Gestion des données', requiresPermissions: ['loc:viewList'] }
   },
 
-  // Interventions ---------------------------------------------------------------
+  // Bon de travail ---------------------------------------------------------------
 
   {
     path: '/InterventionList',
     name: 'InterventionList',
     component: InterventionList,
-    meta: { title: 'Bon de travail' }
+    meta: { title: 'Bon de travail', requiresPermissions: ['bt:viewList'] }
   },
 
   {
     path: '/intervention/:id',
     name: 'InterventionDetail',
     component: InterventionDetail,
-    props: true, 
-    meta: { title: 'Détails de l\'intervention' }
+    props: true,
+    meta: { title: 'Détails du bon de travail', requiresPermissions: ['bt:viewDetail'] }
   },
 
   {
-    path: '/defaillance/:id/CreateIntervention/',
+    path: '/CreateIntervention/',
     name: 'CreateIntervention',
     component: CreateIntervention,
-    meta: { title: 'Créer un bon de travail' }
+    meta: { title: 'Créer un bon de travail', requiresPermissions: ['bt:create'] }
+  },
+
+  {
+    path: '/EditIntervention/:id',
+    name: 'EditIntervention',
+    component: EditIntervention,
+    props: true,
+    meta: { title: 'Modifier un bon de travail', requiresPermissions: ['bt:editAll', 'bt:editAssigned'], permissionMode: 'OR' }
   },
 
   {
@@ -206,18 +314,7 @@ const routes = [
     name: 'AddDocumentIntervention',
     component: AddDocumentIntervention,
     props: true,
-    meta: { title: 'Détails de l\'intervention' }
-  },
-
-
-
-  // Signalements ---------------------------------------------------------------
-
-  {
-    path: '/FailureList',
-    name: 'FailureList',
-    component: FailureList,
-    meta: { title: 'Demandes d\'interventions' }
+    meta: { title: 'Ajouter un document au bon de travail', requiresPermissions: ['bt:editAll', 'bt:editAssigned'], permissionMode: 'OR' }
   },
 
   // Equipements ---------------------------------------------------------------
@@ -226,38 +323,52 @@ const routes = [
     path: '/EquipmentList',
     name: 'EquipmentList',
     component: EquipmentList,
-    meta: { title: 'Équipements' }
+    meta: { title: 'Équipements', requiresPermissions: ['eq:viewList'] }
   },
 
   {
-    path: '/EquipmentDetail/:reference',
+    path: '/EquipmentDetail/:id',
     name: 'EquipmentDetail',
     component: EquipmentDetail,
-    props: true, 
-    meta: { title: 'Descriptif de l\'équipement' }
+    props: true,
+    meta: { title: 'Descriptif de l\'équipement', requiresPermissions: ['eq:viewDetail'] }
   },
 
   {
     path: '/CreateEquipment',
     name: 'CreateEquipment',
     component: CreateEquipment,
-    meta: { title: 'Ajouter Equipement' }
+    meta: { title: 'Ajouter Equipement', requiresPermissions: ['eq:create'] }
   },
 
   {
-    path: '/EditEquipment/:reference',
+    path: '/EditEquipment/:id',
     name: 'EditEquipment',
     component: EditEquipment,
-    meta: { title: 'Modifier Equipement' }
+    meta: { title: 'Modifier Equipement', requiresPermissions: ['eq:edit'] }
+  },
+
+  {
+    path: '/CounterDetail/:id',
+    name: 'CounterDetail',
+    component: CounterDetail,
+    meta: { title: 'Détails du compteur', requiresPermissions: ['cp:viewDetail'] }
   },
 
   // Defaillance ---------------------------------------------------------------
+  {
+    path: '/FailureList',
+    name: 'FailureList',
+    component: FailureList,
+    meta: { title: 'Demandes d\'interventions', requiresPermissions: ['di:viewList'] }
+  },
+
   {
     path: '/CreateFailure/:equipementReference?',
     name: 'CreateFailure',
     component: CreateFailure,
     props: true,
-    meta: { title: 'Demande d\'intervention' }
+    meta: { title: 'Demande d\'intervention', requiresPermissions: ['di:create'] }
   },
 
   {
@@ -265,7 +376,15 @@ const routes = [
     name: 'FailureDetail',
     component: FailureDetail,
     props: true,
-    meta: { title: 'Détails de la demande ' }
+    meta: { title: 'Détails de la demande ', requiresPermissions: ['di:viewDetail'] }
+  },
+
+  {
+    path: '/Failure/:id/edit',
+    name: 'EditFailure',
+    component: EditFailure,
+    props: true,
+    meta: { title: 'Modifier la demande d\'intervention', requiresPermissions: ['di:editCreated', 'di:editAll'], permissionMode: 'OR' }
   },
 
   {
@@ -273,7 +392,7 @@ const routes = [
     name: 'AddDocumentFailure',
     component: AddDocumentFailure,
     props: true,
-    meta: { title: 'Ajouter un document à la demande d\'intervention' }
+    meta: { title: 'Ajouter un document à la demande d\'intervention', requiresPermissions: ['di:editCreated', 'di:editAll'], permissionMode: 'OR' }
   },
 
   // Lieux ---------------------------------------------------------------
@@ -282,14 +401,14 @@ const routes = [
     path: '/LocationList',
     name: 'LocationList',
     component: LocationList,
-    meta: { title: 'Lieux' }
+    meta: { title: 'Lieux', requiresPermissions: ['loc:viewList'] }
   },
-  
+
   {
     path: '/CreateLocation',
     name: 'CreateLocation',
     component: CreateLocation,
-    meta: { title: 'Creer un lieu' }
+    meta: { title: 'Creer un lieu', requiresPermissions: ['loc:create'] }
   },
 
   {
@@ -297,39 +416,98 @@ const routes = [
     name: 'LocationDetail',
     component: LocationDetail,
     props: true,
-    meta: { title: 'Détails d\'un lieu' }
+    meta: { title: 'Détails d\'un lieu', requiresPermissions: ['loc:viewDetail'] }
   },
 
 
-    // Modele Equipements ---------------------------------------------------------------
+  // Modele Equipements ---------------------------------------------------------------
 
-    {
-      path: '/ModelEquipmentList',
-      name: 'ModelEquipmentList',
-      component: ModelEquipmentList,
-      meta: { title: 'Modèle' }
-    },
+  {
+    path: '/ModelEquipmentList',
+    name: 'ModelEquipmentList',
+    component: ModelEquipmentList,
+    meta: { title: 'Modèle', requiresPermissions: ['eqmod:viewList'] }
+  },
 
-    {
-      path: '/CreateModelEquipment',
-      name: 'CreateModelEquipment',
-      component: CreateModelEquipment,
-      meta: { title: 'Creer un modele equipement' }
-    },
-    
-    {
-      path: '/ModelEquipmentDetail/:id',
-      name: 'ModelEquipmentDetail',
-      component: ModelEquipmentDetail,
-      meta: { title: 'Detail du modele equipement' }
-    },
-  
+  {
+    path: '/CreateModelEquipment',
+    name: 'CreateModelEquipment',
+    component: CreateModelEquipment,
+    meta: { title: 'Creer un modele equipement', requiresPermissions: ['eqmod:create'] }
+  },
 
+  {
+    path: '/ModelEquipmentDetail/:id',
+    name: 'ModelEquipmentDetail',
+    component: ModelEquipmentDetail,
+    meta: { title: 'Detail du modele equipement', requiresPermissions: ['eqmod:viewDetail'] }
+  },
+  {
+    path: '/EditModelEquipment/:id',
+    name: 'EditModelEquipment',
+    component: EditModelEquipment,
+    meta: { title: 'Modifier modele equipement', requiresPermissions: ['eqmod:edit'] }
+  }
 ]
 
 const router = createRouter({
   history: createWebHistory(process.env.BASE_URL),
   routes
 })
+
+// Protection des routes
+router.beforeEach((to, from, next) => {
+  const userRaw = localStorage.getItem('user')
+  const isAuthenticated = !!userRaw
+
+  if (to.meta.public) {
+    next()
+    return
+  }
+
+  if (!isAuthenticated) {
+    next('/login')
+    return
+  }
+
+  const user = JSON.parse(userRaw)
+  const userPermissions = user?.permissions_names || []
+
+  const requiredPermissions = to.meta.requiresPermissions
+  const permissionMode = to.meta.permissionMode || 'OR'
+
+  // -----------------------------
+  // Permissions
+  // -----------------------------
+  if (requiredPermissions && requiredPermissions.length > 0) {
+
+    const hasPermission =
+      permissionMode === 'AND'
+        ? requiredPermissions.every(p => userPermissions.includes(p))
+        : requiredPermissions.some(p => userPermissions.includes(p))
+
+    if (!hasPermission) {
+
+      // Cas spécial : self
+      if (to.meta.checksIfSelf) {
+        const userId = user.id
+        const routeId = parseInt(to.params.id)
+
+        if (userId === routeId) {
+          next()
+          return
+        }
+      }
+
+      alert("Vous n'avez pas la permission d'accéder à cette page.")
+      next(from.fullPath || '/')
+      return
+    }
+  }
+
+  next()
+})
+
+
 
 export default router

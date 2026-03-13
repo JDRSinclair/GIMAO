@@ -1,507 +1,509 @@
 <template>
-  <v-app>
-    <v-main>
-      <v-container class="py-5">
-        <v-card class="pa-4">
-          <v-row v-if="defaillance">
-            <!-- Colonne de gauche avec les informations -->
-            <v-col cols="6" class="column-offset">
-              <v-row>
-                <v-col cols="12" v-for="(value, key) in formatted_failure_label" :key="key">
-                  <p>
-                    <strong>{{ key }} : </strong>
-                    <v-chip v-if="key === 'Niveau'" :color="get_niveau_color(value)" small>
-                      {{ value }}
-                    </v-chip>
-                    <v-chip v-else-if="key === 'Traitée'" :color="get_type_color(value)" small>
-                      {{ value }}
-                    </v-chip>
-                    <span v-else>{{ value }}</span>
-                  </p>
-                </v-col>
-              </v-row>
-              <v-row>
-                <v-col cols="12">
-                  <v-select
-                    v-model="selected_status"
-                    :items="status_options"
-                    label="Changer le statut de l'équipement"
-                  ></v-select>
-                </v-col>
-              </v-row>
-                
-              
+  <BaseDetailView :data="defaillance" :loading="loading" :error-message="errorMessage" :title="'Détail de la demande d\'intervention'"
+    :success-message="successMessage" :auto-display="false" :show-edit-button="false"
+    @delete="handleDelete" @clear-error="errorMessage = ''" @clear-success="successMessage = ''">
+    <!-- Contenu personnalisé -->
+    <template #default="{ data }">
+      <v-row v-if="data">
+        <!-- Colonne gauche: Demande d'intervention -->
+        <v-col cols="12" md="6">
+          <h3 class="text-h6 mb-4 text-primary">{{ data.nom }}</h3>
+
+          <div class="detail-field">
+            <label class="detail-label">Commentaire</label>
+            <div class="detail-value">{{ data.commentaire }}</div>
+          </div>
+
+          <div class="detail-field">
+            <label class="detail-label">Statut</label>
+            <div class="detail-value">
+              <v-chip :color="data.statut ? FAILURE_STATUS_COLORS[data.statut] : 'grey'" dark>
+                {{ FAILURE_STATUS[data.statut] }}
+              </v-chip>
+            </div>
+          </div>
+
+          <div class="detail-field">
+            <label class="detail-label">Créateur</label>
+            <div class="detail-value">{{ data.utilisateur.prenom ?? ''}} {{data.utilisateur.nomFamille ?? '' }}</div>
+          </div>
+
+          <div class="detail-field">
+            <label class="detail-label">Date de création</label>
+            <div class="detail-value">{{ formatDate(data.date_creation) }}</div>
+          </div>
+
+          <div class="detail-field">
+            <label class="detail-label">Date de changement de statut</label>
+            <div class="detail-value">{{ formatDate(data.date_changementStatut) }}</div>
+          </div>
+
+
+          
+          <v-row>
+            <v-col cols="12" v-if="store.getters.hasPermission('di:transform')">
+              <v-btn color="primary" block :disabled="!canCreateIntervention" @click="openCreateInterventionModal">
+                <v-icon class="mx-2" left>mdi-wrench</v-icon>
+                Transformer en bon de travail
+              </v-btn>
             </v-col>
-
-            <!-- Colonne de droite avec les informations supplémentaires -->
-            <v-col cols="6">
-              <v-row>
-                <!-- Section pour l'équipement associé -->
-                <v-col cols="12">
-                  <v-card
-                    class="mt-4 pa-4"
-                    elevation="2"
-                    @click="toggle_equipment_details"
-                    :class="{ 'expanded': show_equipment_details }"
-                  >
-                    <v-card-title class="text-h6 d-flex align-center">
-                      Équipement
-                      <v-spacer></v-spacer>
-                      <v-btn
-                        color="primary"
-                        class="ml-2"
-                        @click.stop="open_equipment"
-                        :disabled="!defaillance.equipement"
-                      >
-                        Détails
-                      </v-btn>
-                      <v-icon class="ml-2">
-                        {{ show_equipment_details ? 'mdi-chevron-up' : 'mdi-chevron-down' }}
-                      </v-icon>
-                    </v-card-title>
-                    <v-expand-transition>
-                      <div v-show="show_equipment_details">
-                        <v-divider class="my-2"></v-divider>
-                        <v-card-text>
-                          <v-row>
-                            <v-col cols="12" v-for="(value, key) in formatted_equipment_label" :key="key">
-                              <p><strong>{{ key }} :</strong> {{ value }}</p>
-                            </v-col>
-                          </v-row>
-                        </v-card-text>
-                      </div>
-                    </v-expand-transition>
-                  </v-card>
-                </v-col>
-
-                <!-- Section pour les Documents de défaillance -->
-                <v-col cols="12">
-                  <v-card
-                    class="mt-4 pa-4"
-                    elevation="2"
-                  >
-                    <v-card-title class="text-h6 d-flex align-center">
-                      Documents de la défaillance
-                      <v-spacer></v-spacer>
-                      <v-btn
-                        color="primary"
-                        small
-                        class="mr-2"
-                        @click.stop="add_document"
-                      >
-                        Ajouter
-                      </v-btn>
-                      <v-btn
-                        @click.stop="toggle_documents_details"
-                      >
-                        <v-icon class="ml-2">
-                          {{ show_documents_details ? 'mdi-chevron-up' : 'mdi-chevron-down' }}
-                        </v-icon>
-                      </v-btn>
-                    </v-card-title>
-                    <v-expand-transition>
-                      <div v-show="show_documents_details">
-                        <v-divider class="my-2"></v-divider>
-                        <v-card-text>
-                          <v-data-table
-                            :headers="headers"
-                            :items="defaillance.liste_documents_defaillance || []"
-                            class="elevation-1"
-                            hide-default-footer
-                            :items-per-page="-1"
-                          >
-                            <template v-slot:top>
-                              <v-toolbar flat>
-                                <v-spacer></v-spacer>
-                                <v-btn color="primary" small @click="toggle_action_mode">
-                                  {{ action_mode === 'download' ? 'Mode suppression' : 'Mode téléchargement' }}
-                                </v-btn>
-                              </v-toolbar>
-                            </template>
-
-                            <template v-slot:item.actions="{ item }">
-                              <v-btn
-                                icon
-                                small
-                                :color="action_mode === 'download' ? 'primary' : 'error'"
-                                @click="action_mode === 'download' ? download_document(item) : delete_document(item)"
-                              >
-                                <v-icon small>
-                                  {{ action_mode === 'download' ? 'mdi-download' : 'mdi-delete' }}
-                                </v-icon>
-                              </v-btn>
-                            </template>
-                          </v-data-table>
-                        </v-card-text>
-                      </div>
-                    </v-expand-transition>
-                  </v-card>
-                </v-col>
-              </v-row>
+            <v-col cols="6" v-if="store.getters.hasPermission('di:accept')">
+              <v-btn color="success" block :disabled="!canAccept" @click="openAcceptModal">
+                Accepter la demande
+              </v-btn>
+            </v-col>
+            <v-col cols="6" v-if="store.getters.hasPermission('di:refuse')">
+              <v-btn color="error" block :disabled="!canClose" @click="openRejectModal">
+                Refuser la demande
+              </v-btn>
             </v-col>
           </v-row>
+        </v-col>
 
-          <!-- Boutons -->
-          <v-row justify="center" class="mt-4">
-            <v-btn color="primary" class="text-white mx-2" @click="go_back">
-              Retour
-            </v-btn>
+        <!-- Colonne droite: Équipement et Documents -->
+        <v-col cols="12" md="6">
+          <!-- Section Équipement -->
+          <v-card elevation="2" class="mb-4">
+            <v-card-title class="d-flex align-center"  @click="showEquipmentDetails = !showEquipmentDetails">
+              <span>Équipement</span>
+              <v-spacer></v-spacer>
+              <v-btn color="primary" class="mr-2" size="small" @click="openEquipment" :disabled="!data.equipement">
+                Détails
+              </v-btn>
+              <v-icon>
+                {{ showEquipmentDetails ? 'mdi-chevron-up' : 'mdi-chevron-down' }}
+              </v-icon>
+            </v-card-title>
 
-            <v-btn color="error" class="text-white mx-2" @click="delete_failure" :disabled="!can_delete">
-              Supprimer la demande
-            </v-btn>
+            <v-expand-transition>
+              <v-card-text v-show="showEquipmentDetails" v-if="data.equipement">
+                <div class="detail-field" v-for="(value, key) in formattedEquipmentLabel" :key="key">
+                  <label class="detail-label">{{ key }}</label>
+                  <div v-if="key !== 'Statut'" class="detail-value">{{ value }}</div>
+                  <v-chip v-else :color="getStatusColor(value)" variant="tonal">{{ getStatusLabel(value) }}</v-chip>
+                </div>
+              </v-card-text>
+            </v-expand-transition>
+          </v-card>
 
-            <v-btn color="success" class="text-white mx-2" @click="treat_failure" :disabled="!can_treat">
-              Mettre en attente la demande
-            </v-btn>
+          <!-- Section Documents -->
+          <v-card elevation="2">
+            <v-card-title class="d-flex align-center"  @click="showDocumentsDetails = !showDocumentsDetails">
+              <span>Documents</span>
+              <v-spacer></v-spacer>
+              <v-btn color="primary" class="mr-2" size="small" @click="handleAddDocument" v-if="canEditFailure">
+                <v-icon left>mdi-plus</v-icon>
+                Ajouter
+              </v-btn>
+              <v-icon>
+                {{ showDocumentsDetails ? 'mdi-chevron-up' : 'mdi-chevron-down' }}
+              </v-icon>
+            </v-card-title>
 
-            <v-btn color="success" class="text-white mx-2" @click="create_intervention" :disabled="can_treat">
-              Transformer en bon de travail
-              
-            </v-btn>
-          </v-row>
-        </v-card>
-      </v-container>
-    </v-main>
-  </v-app>
+            <v-expand-transition>
+              <v-card-text v-show="showDocumentsDetails">
+                <DocumentList
+                  v-if="(data.documentsDI || []).length > 0"
+                  :documents="data.documentsDI || []"
+                  :show-type="true"
+                  :show-delete="canEditFailure"
+                  @delete-success="handleDeleteSuccess"
+                  @delete-error="handleDeleteError"
+                  @download-error="handleDownloadError"
+                  @download-success="handleDownloadSuccess"
+                />
+                <p v-else class="text-caption text-grey">Aucun document associé</p>
+              </v-card-text>
+            </v-expand-transition>
+          </v-card>
+        </v-col>
+      </v-row>
+    </template>
+  </BaseDetailView>
+
+  <!-- Modale de confirmation pour accepter la demande -->
+  <ConfirmationModal
+    v-model="showAcceptModal"
+    type="success"
+    title="Accepter la demande"
+    message="Êtes-vous sûr de vouloir accepter cette demande d'intervention ? \n\nCette action changera le statut de la demande."
+    confirm-text="Accepter"
+    cancel-text="Annuler"
+    confirm-icon="mdi-check"
+    :loading="acceptLoading"  
+    @confirm="handleChangeStatusFailure('ACCEPTEE')"
+    @cancel="showAcceptModal = false"
+  />
+
+  <!-- Modale de confirmation pour rejeter la demande -->
+  <ConfirmationModal
+    v-model="showRejectModal"
+    type="error"
+    title="Rejeter la demande"
+    message="Êtes-vous sûr de vouloir rejeter cette demande d'intervention ? \n\nCette action changera le statut de la demande."
+    confirm-text="Rejeter"
+    cancel-text="Annuler"
+    confirm-icon="mdi-check"
+    :loading="rejectLoading"  
+    @confirm="handleChangeStatusFailure('REFUSEE')"
+    @cancel="showRejectModal = false"
+  />
+
+  <!-- Modale de confirmation pour transformer la demande -->
+  <ConfirmationModal
+    v-model="showCreateInterventionModal"
+    type="success"
+    title="Transformer la demande"
+    message="Êtes-vous sûr de vouloir transformer cette demande d'intervention en bon de travail ? \n\nCette action changera le statut de la demande."
+    confirm-text="Transformer"
+    cancel-text="Annuler"
+    confirm-icon="mdi-check" 
+    :loading="createInterventionLoading"  
+    @confirm="handleCreateIntervention()"
+    @cancel="showCreateInterventionModal = false"
+  />
+
+  <!-- Modale d'archivage -->
+  <ConfirmationModal
+    v-model="showArchiveDialog"
+    title="Confirmer l'archivage"
+    message="Êtes-vous sûr de vouloir archiver cette demande d'intervention ?
+          Elle ne sera plus visible dans la liste principale."
+    confirmText="Archiver"
+    @confirm="archiveFailure"
+    @cancel="showArchiveDialog = false"
+  />
+
+  <!-- Boutons flottants -->
+  <div class="floating-buttons" v-if="canEditFailure">
+    <v-btn
+      v-if="!defaillance?.archive"
+      color="warning"
+      size="large"
+      icon
+      elevation="4"
+      class="mb-3 d-block"
+      @click="showArchiveDialog = true"
+    >
+      <v-icon size="large">mdi-archive-arrow-down</v-icon>
+      <v-tooltip activator="parent" location="left">
+        Archiver la demande
+      </v-tooltip>
+    </v-btn>
+
+    <v-btn
+      color="primary"
+      size="large"
+      icon
+      elevation="4"
+      class="d-block"
+      @click="editCurrentFailure()"
+    >
+      <v-icon size="large">mdi-pencil</v-icon>
+      <v-tooltip activator="parent" location="left">
+        Modifier la demande
+      </v-tooltip>
+    </v-btn>
+  </div>
 </template>
 
-<script>
-import { ref, onMounted, computed } from 'vue';
+<script setup>
+import { ref, computed, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import api, { BASE_URL } from '@/services/api';
+import BaseDetailView from '@/components/common/BaseDetailView.vue';
+import ConfirmationModal from '@/components/common/ConfirmationModal.vue';
+import DocumentList from '@/components/DocumentList.vue';
+import { useApi } from '@/composables/useApi';
+import { API_BASE_URL, MEDIA_BASE_URL, FAILURE_STATUS, FAILURE_STATUS_COLORS } from '@/utils/constants';
+import { useStore } from 'vuex';
+import { getStatusColor, getStatusLabel } from '@/utils/helpers';
+import { BASE_URL } from '../../utils/constants';
 
-export default {
-  name: 'FailureDetail',
-  setup() {
-    const router = useRouter();
-    const route = useRoute();
-    const defaillance = ref(null);
-    const show_equipment_details = ref(false);
-    const show_documents_details = ref(false);
-    const action_mode = ref('download');
-    const selected_status = ref("pas de changement");
+const store = useStore();
+const router = useRouter();
+const route = useRoute();
+const failureApi = useApi(API_BASE_URL);
+const documentApi = useApi(API_BASE_URL);
+const equipmentApi = useApi(API_BASE_URL);
+const patchApi = useApi(API_BASE_URL);
 
-    const go_back = () => {
-      router.go(-1);
-    };
+// Récupération de l'utilisateur connecté
+const currentUser = computed(() => store.getters.currentUser);
+const userRole = computed(() => store.getters.userRole);
 
-    const headers = [
-      { title: 'Nom du document', value: 'nomDocumentDefaillance' },
-      { title: 'Actions', value: 'actions', sortable: false }
-    ];
+const defaillance = ref(null);
+const loading = ref(false);
+const errorMessage = ref('');
+const successMessage = ref('');
+const showEquipmentDetails = ref(false);
+const showDocumentsDetails = ref(false);
+const actionMode = ref('download');
+const selectedStatus = ref('pas de changement');
+const showAcceptModal = ref(false);
+const acceptLoading = ref(false);
+const showRejectModal = ref(false);
+const rejectLoading = ref(false);
+const showCreateInterventionModal = ref(false);
+const createInterventionLoading = ref(false);
 
-    const toggle_action_mode = () => {
-      action_mode.value = action_mode.value === 'download' ? 'delete' : 'download';
-    };
+const showArchiveDialog = ref(false);
+const archiving = ref(false);
 
-    const delete_document = async (item) => {
-    if (confirm(`Êtes-vous sûr de vouloir supprimer le document "${item.nomDocumentDefaillance}" ?`)) {
-      try {
-  
-        // Rafraîchir la liste des documents après la suppression
-        await fetch_data();
-        
-        // Afficher un message de succès
-        alert(`Le document "${item.nomDocumentDefaillance}" a été supprimé avec succès.`);
-      } catch (error) {
-        console.error('Erreur détaillée lors de la suppression du document:', error);
-        let errorMessage = 'Une erreur est survenue lors de la suppression du document.';
-        
-        if (error.response) {
-          console.error('Réponse d\'erreur du serveur:', error.response);
-          if (error.response.data && error.response.data.message) {
-            errorMessage = error.response.data.message;
-          } else {
-            errorMessage = `Erreur ${error.response.status}: ${error.response.statusText}`;
-          }
-        } else if (error.request) {
-          console.error('Pas de réponse reçue:', error.request);
-          errorMessage = "Le serveur ne répond pas. Veuillez réessayer plus tard.";
-        } else {
-          console.error('Erreur de configuration de la requête:', error.message);
-        }
-        
-        // Afficher l'erreur à l'utilisateur
-        alert(errorMessage);
-      }
-    }
+const formatDate = (dateString) => {
+  if (!dateString) return 'Non spécifié';
+  return new Date(dateString).toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
+const canClose = computed(() => FAILURE_STATUS[ defaillance.value?.statut] === FAILURE_STATUS.EN_ATTENTE || FAILURE_STATUS[defaillance.value?.statut] === FAILURE_STATUS.ACCEPTEE);
+const canCreateIntervention = computed(() => FAILURE_STATUS[defaillance.value?.statut] === FAILURE_STATUS.EN_ATTENTE || FAILURE_STATUS[defaillance.value?.statut] === FAILURE_STATUS.ACCEPTEE);
+const canAccept = computed(() => FAILURE_STATUS[defaillance.value?.statut] === FAILURE_STATUS.EN_ATTENTE);
+
+// Permission de modification: Perm d'édition + créateur de la défaillance ou perm d'édition de toutes les défaillances
+const canEditFailure = computed(() => {
+  if (!currentUser.value || !defaillance.value) return false;
+  const canEdit = store.getters.hasPermission('di:editCreated');
+  const isCreator = defaillance.value.utilisateur.id === currentUser.value.id;
+  const canEditAllDis = store.getters.hasPermission('di:editAll');
+  return (canEdit && isCreator) || canEditAllDis;
+});
+
+
+
+const formattedEquipmentLabel = computed(() => {
+  if (!defaillance.value?.equipement) return {};
+  const eq = defaillance.value.equipement;
+  return {
+    'Référence': eq.reference || 'Non spécifié',
+    'Désignation': eq.designation || 'Non spécifié',
+    'Lieu': eq.lieu || 'Non spécifié',
+    'Statut': eq.dernier_statut?.statut || 'Non spécifié'
   };
+});
 
-  const fetch_data = async () => {
-    try {
-      const response = await api.getDefaillanceAffichage(route.params.id);
-      const defaillanceData = response.data;
+const fetchData = async () => {
+  loading.value = true;
+  errorMessage.value = '';
 
-      if (defaillanceData.equipement && typeof defaillanceData.equipement === 'object') {
-        defaillanceData.equipement.dernier_statut = defaillanceData.equipement.dernier_statut || {};
-      } else if (typeof defaillanceData.equipement === 'string') {
-        const equipementResponse = await api.getEquipementAffichage(defaillanceData.equipement);
-        defaillanceData.equipement = equipementResponse.data;
-        defaillanceData.equipement.dernier_statut = defaillanceData.equipement.dernier_statut || {};
-      } else {
-        console.error('Les données de l\'équipement sont manquantes ou invalides');
-        defaillanceData.equipement = { dernier_statut: {} };
-      }
+  try {
+    const response = await failureApi.get(`demandes-intervention/${route.params.id}/`);
+    const defaillanceData = response;
 
-      // Mettre à jour defaillance.value avec les données complètes
-      defaillance.value = defaillanceData;
-
-    } catch (error) {
-      console.error('Erreur lors de la récupération des données:', error);
+    if (defaillanceData.equipement && typeof defaillanceData.equipement === 'object') {
+      defaillanceData.equipement.dernier_statut = defaillanceData.equipement.dernier_statut || {};
+    } else if (typeof defaillanceData.equipement === 'string') {
+      const equipementResponse = await equipmentApi.get(`equipement/${defaillanceData.equipement}/affichage/`);
+      defaillanceData.equipement = equipementResponse;
+      defaillanceData.equipement.dernier_statut = defaillanceData.equipement.dernier_statut || {};
+    } else {
+      defaillanceData.equipement = { dernier_statut: {} };
     }
-  };
 
-    const get_niveau_color = (level) => {
-      switch (level) {
-        case 'Critique':
-          return 'red';
-        case 'Majeur':
-          return 'orange';
-        default:
-          return 'green';
-      }
-    };
-
-    const get_type_color = (color) => {
-      switch (color) {
-        case 'Oui':
-          return 'green';
-        default:
-          return 'red';
-      }};
-
-
-    const format_date = (dateString) => {
-      if (!dateString) return 'Non spécifié';
-      const date = new Date(dateString);
-      return date.toLocaleString('fr-FR', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    };
-
-    const formatted_failure_label = computed(() => {
-      if (!defaillance.value) return {};
-      const label = {
-        'Description': defaillance.value.commentaireDefaillance,
-        'Niveau': defaillance.value.niveau,
-        'Traitée': defaillance.value.dateTraitementDefaillance ? 'Oui' : 'Non',
-        // 'Utilisateur': defaillance.value.utilisateur?.username || 'Non spécifié',
-      };
-          
-      if (defaillance.value.dateTraitementDefaillance) {
-        label['Date de traitement'] = format_date(defaillance.value.dateTraitementDefaillance);
-      }
-
-      if (defaillance.value.intervention) {
-        label['Intervention créée le '] = format_date(defaillance.value.intervention.dateAssignation);
-      }
-
-      return label;
-    });
-
-    const formatted_equipment_label = computed(() => {
-      if (!defaillance.value || !defaillance.value.equipement) return {};
-      const equipement = defaillance.value.equipement;
-      return {
-        'Référence': equipement.reference || 'Non spécifié',
-        'Désignation': equipement.designation || 'Non spécifié',
-        'Statut': equipement.dernier_statut?.statutEquipement || 'Non spécifié',
-        'Date de mise en service': equipement.dateMiseEnService ? format_date(equipement.dateMiseEnService) : 'Non spécifié',
-        'Prix d\'achat': equipement.prixAchat ? `${equipement.prixAchat} €` : 'Non spécifié',
-        'Préventif glissant': equipement.preventifGlissant !== undefined ? (equipement.preventifGlissant ? 'Oui' : 'Non') : 'Non spécifié',
-        'Intervalle de maintenance': equipement.joursIntervalleMaintenance ? `${equipement.joursIntervalleMaintenance} jours` : 'Non spécifié',
-      };
-    });
-    
-    const can_delete = computed(() => {
-      return defaillance.value && !defaillance.value.intervention;
-    });
-
-    const can_treat = computed(() => {
-      return defaillance.value && !defaillance.value.dateTraitementDefaillance;
-    });
-
-
-    const delete_failure = async () => {
-      if (!can_delete.value) {
-        alert("Impossible de supprimer cette défaillance car une intervention est déjà associée.");
-        return;
-      }
-
-      if (confirm('Êtes-vous sûr de vouloir supprimer cette défaillance et tous ses documents associés ?')) {
-        try {
-          // Supprimer d'abord tous les documents associés
-          if (defaillance.value.documents && defaillance.value.documents.length > 0) {
-            for (const document of defaillance.value.documents) {
-              // await api.deleteDefaillanceDocument(document.id);
-            }
-          }
-
-          // Ensuite, supprimer la défaillance
-          // await api.deleteDefaillance(defaillance.value.id);
-          
-          // Redirection vers la page des signalements
-          router.push({ 
-            name: 'openEquipmentDetail', 
-            params: { reference: defaillance.value.equipement.reference }
-          });
-        } catch (error) {
-          console.error('Erreur lors de la suppression de la défaillance ou de ses documents:', error);
-        }
-      }
-    };
-
-    const treat_failure = async () => {
-      if (confirm('Êtes-vous sûr de vouloir traiter cette défaillance ?')) {
-        try {
-          const dateTraitementDefaillance = new Date().toISOString();
-          const response = await api.patchDefaillance(defaillance.value.id, {
-            dateTraitementDefaillance: dateTraitementDefaillance
-          });
-          
-          defaillance.value = { 
-            ...defaillance.value, 
-            ...response.data,
-            equipement: defaillance.value.equipement 
-          };
-
-          if (selected_status.value !== "pas de changement" || selected_status.value == defaillance.value.equipement?.dernier_statut.statutEquipement ) {
-            const statutData = {
-              statutEquipement: selected_status.value,
-              dateChangement: new Date().toISOString(),
-              equipement: defaillance.value.equipement?.reference,
-              informationStatutParent: defaillance.value.equipement.dernier_statut.id,
-              ModificateurStatut: 1
-            };
-
-            await api.postInformationStatut(statutData);
-          }
-
-          await fetch_data();
-          
-        } catch (error) {
-          console.error('Erreur lors du traitement de la défaillance:', error);
-        }
-      }
-    };
-
-    const create_intervention = () => {
-      if (defaillance.value && defaillance.value.id) {
-        router.push({ 
-          name: 'CreateIntervention', 
-          params: { id: defaillance.value.id }
-        });
-      } else {
-        console.error("ID de défaillance manquant");
-        alert("Impossible de créer une intervention. Données de défaillance manquantes.");
-      }
-    };
-
-    const toggle_equipment_details = () => {
-      show_equipment_details.value = !show_equipment_details.value;
-    };
-
-    const toggle_documents_details = () => {
-      show_documents_details.value = !show_documents_details.value;
-    };
-
-    const add_document = () => {
-      router.push({ 
-        name: 'AddDocumentFailure', 
-        params: { id: defaillance.value.id }
-      });
-    };
-
-    const open_equipment = () => {
-      if (defaillance.value && defaillance.value.equipement) {
-        router.push({ 
-          name: 'EquipmentDetail', 
-          params: { reference: defaillance.value.equipement.reference }
-        });
-      }
-    };
-
-    const download_document = (item) => {
-      const cleanedLink = item.lienDocumentDefaillance.startsWith('/media/') 
-        ? item.lienDocumentDefaillance 
-        : `/media/${item.lienDocumentDefaillance.split('/media/').pop()}`;
-      const fullUrl = `${BASE_URL}${cleanedLink}`;
-
-      fetch(fullUrl)
-        .then(response => {
-          if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-          }
-          return response.blob();
-        })
-        .then(blob => {
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.style.display = 'none';
-          a.href = url;
-          a.download = item.nomDocumentDefaillance;
-          document.body.appendChild(a);
-          a.click();
-          window.URL.revokeObjectURL(url);
-        })
-        .catch(error => {
-          console.error('Erreur lors du téléchargement:', error);
-          alert('Erreur lors du téléchargement du fichier. Veuillez réessayer.');
-        });
-    };
-
-  
-  
-  const status_options = [
-    "pas de changement",
-    "En fonctionnement",
-    "Dégradé",
-    "À l'arrêt"
-  ];
-
-    onMounted(fetch_data);
-
-    return {
-      defaillance,
-      formatted_failure_label,
-      formatted_equipment_label,
-      can_delete,
-      can_treat,
-      delete_failure,
-      treat_failure,
-      create_intervention,
-      show_equipment_details,
-      show_documents_details,
-      toggle_equipment_details,
-      toggle_documents_details,
-      open_equipment,
-      headers,
-      download_document,
-      add_document,
-      action_mode,
-      toggle_action_mode,
-      delete_document,
-      get_niveau_color,
-      get_type_color,
-      go_back,
-      selected_status,
-      status_options,
-    };
+    defaillance.value = defaillanceData;
+  } catch (error) {
+    console.error('Erreur lors de la récupération des données:', error);
+    errorMessage.value = 'Erreur lors du chargement des données';
+  } finally {
+    loading.value = false;
   }
 };
+
+const archiveFailure = async () => {
+  archiving.value = true;
+  try {
+    await patchApi.patch(`demandes-intervention/${route.params.id}/set-archive/`, { archive: true });
+    successMessage.value = 'Demande archivée avec succès';
+    showArchiveDialog.value = false;
+    setTimeout(() => {
+      router.push({ name: 'FailureList' });
+    }, 1000);
+  } catch (error) {
+    console.error("Erreur lors de l'archivage:", error);
+    errorMessage.value = "Erreur lors de l'archivage de la demande";
+    showArchiveDialog.value = false;
+  } finally {
+    archiving.value = false;
+  }
+};
+
+const handleDelete = async () => {
+  if (confirm('Êtes-vous sûr de vouloir supprimer cette défaillance ?')) {
+    try {
+      await patchApi.delete(`demandes-intervention/${route.params.id}/`);
+      successMessage.value = 'Défaillance supprimée avec succès';
+      setTimeout(() => router.push({ name: 'FailureList' }), 1500);
+    } catch (error) {
+      errorMessage.value = 'Erreur lors de la suppression';
+    }
+  }
+};
+
+const handleChangeStatusFailure = async (newStatus) => {
+  rejectLoading.value = true;
+  acceptLoading.value = true;
+  try {
+    await patchApi.patch(`demandes-intervention/${route.params.id}/updateStatus/`, {
+      statut: newStatus
+    });
+    successMessage.value = 'Demande d\'intervention ' + FAILURE_STATUS[newStatus] + ' avec succès';
+    showRejectModal.value = false;
+    showAcceptModal.value = false;
+    await fetchData();
+  } catch (error) {
+    switch (newStatus) {
+      case 'ACCEPTEE':
+          errorMessage.value = 'Erreur lors de l\'acceptation de la demande';
+        break;
+      case 'REFUSEE':
+          errorMessage.value = 'Erreur lors du rejet de la demande';
+        break;
+      default:
+        errorMessage.value = 'Erreur lors du changement du statut de la demande';
+    }
+    
+  } finally {
+    rejectLoading.value = false;
+    acceptLoading.value = false;
+  }
+};
+
+const handleCreateIntervention = async () => {
+  createInterventionLoading.value = true;
+  try {
+    const response =await patchApi.post(`demandes-intervention/${route.params.id}/transform_to_bon_travail/`, 
+      {
+        responsable: store.getters.currentUser.id
+      }
+    );
+    successMessage.value = 'Demande d\'intervention transformée avec succès';
+    showCreateInterventionModal.value = false;
+
+    setTimeout(() => {
+      router.push({ name: 'InterventionDetail', params: { id: response.id } });
+    }, 1500);
+  } catch (error) {
+    errorMessage.value = 'Erreur lors de la transformation de la demande';
+  } finally {
+    createInterventionLoading.value = false;
+  }
+};
+
+// Fonctions pour les modales
+const openAcceptModal = () => {
+  showAcceptModal.value = true;
+};
+const openRejectModal = () => {
+  showRejectModal.value = true;
+};
+const openCreateInterventionModal = () => {
+  showCreateInterventionModal.value = true;
+};
+
+const openEquipment = () => {
+  if (defaillance.value?.equipement?.id) {
+    if(route.query?.from) {
+      router.push({
+        name: 'EquipmentDetail',
+        params: { id: defaillance.value.equipement.id },
+        query:  {from: "failure-" + route.query.from,  failureID: defaillance.value.id}
+      });
+      return;
+    }
+
+
+    router.push({
+      name: 'EquipmentDetail',
+      params: { id: defaillance.value.equipement.id },
+      query:  {from: 'failure', failureID: defaillance.value.id}
+    });
+  }
+};
+
+const handleAddDocument = () => {
+  if(route.query?.from) {
+    router.push({
+      name: 'AddDocumentFailure',
+      params: { id: route.params.id },
+      query: { from: route.query.from }
+    });
+    return;
+  }
+  router.push({
+    name: 'AddDocumentFailure',
+    params: { id: route.params.id }
+  });
+};
+
+const toggleActionMode = () => {
+  actionMode.value = actionMode.value === 'download' ? 'delete' : 'download';
+};
+
+const handleDownloadError = (message) => {
+  errorMessage.value = message || 'Erreur lors du téléchargement';
+};
+
+const handleDownloadSuccess = () => {
+  successMessage.value = 'Document téléchargé';
+};
+
+const handleDeleteSuccess = async () => {
+  successMessage.value = 'Document supprimé';
+  await fetchData();
+};
+
+const handleDeleteError = (message) => {
+  errorMessage.value = message || 'Erreur lors de la suppression du document';
+};
+
+const editCurrentFailure = () => {
+  router.push({
+    name: 'EditFailure',
+    params: { id: route.params.id },
+  });
+};
+
+onMounted(() => {
+  fetchData();
+});
 </script>
 
 <style scoped>
-.expanded {
-  background-color: #f5f5f5;
+.detail-field {
+  margin-bottom: 16px;
 }
 
-.column-offset {
-  margin-top: 20px; 
+.detail-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #666;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.detail-value {
+  font-size: 1rem;
+  color: #333;
+  padding: 8px 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+/*****************
+  Bouton flottant
+*****************/
+.floating-buttons {
+  position: fixed !important;
+  bottom: 24px;
+  right: 24px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 </style>
