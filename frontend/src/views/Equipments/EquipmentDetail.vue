@@ -1,389 +1,560 @@
 <template>
-  <v-app>
-    <v-main>
-      <v-container v-if="!is_loading">
-        <v-row>
-          <!-- Section gauche : Détails de l'équipement -->
-          <v-col cols="6">
-            <v-card elevation="1" class="rounded-lg pa-2">
-              <v-card-title class="font-weight-bold text-uppercase text-primary">Description de l'équipement</v-card-title>
+  <BaseDetailView :title="equipement.designation || 'Détail de l\'équipement'" :data="equipement" :loading="isLoading"
+    :error-message="errorMessage" :success-message="successMessage" :auto-display="false" :show-edit-button="false"
+    :show-delete-button="false" @clear-error="errorMessage = ''" @clear-success="successMessage = ''">
+    <template #default="{ data }">
+      <v-row v-if="data">
+        <!-- Section gauche : Détails de l'équipement -->
+        <v-col cols="12" md="4">
+          <h3 class="text-h6 mb-4 text-primary">Description de l'équipement</h3>
 
-              <v-row class="pa-2">
-                <v-col cols="12" v-for="(value, key) in equipment_details" :key="key">
-                  <p v-if="key !== 'statut'">
-                    <strong>{{ format_label(key) }} :</strong> {{ format_value(value) }}
-                  </p>
-                  <p v-else>
-                    <strong>{{ format_label(key) }} :</strong>
-                    <v-chip
-                      :color="get_status_color(value)"
-                      text-color="white"
-                      small
-                    >
-                      {{ value }}
+          <div v-for="(value, key) in equipmentDetails" :key="key" class="detail-field">
+            <label class="detail-label" v-if="key !== 'id'">{{ formatLabel(key) }}</label>
+            <div class="detail-value" v-if="key !== 'id'">
+              <v-chip v-if="key === 'statut'" :color="getStatusColor(value)" dark size="small">
+                {{ getStatusLabel(value) || 'Inconnu' }}
+              </v-chip>
+              <span v-else>{{ formatValue(value) }}</span>
+            </div>
+          </div>
+
+          <!-- Section documentation -->
+          <v-card elevation="2" class="mt-4">
+            <v-card-title class="text-h6">Documentation</v-card-title>
+            <v-divider></v-divider>
+
+            <!-- Documents techniques -->
+            <v-card-text>
+              <h4 class="mb-2">Documents des plans de maintenance</h4>
+              <DocumentList
+                v-if="technicalDocuments.length > 0"
+                :documents="technicalDocuments"
+                :show-type="true"
+                :show-delete="false"
+                @download-success="handleDownloadSuccess"
+                @download-error="handleDownloadError"
+                @delete-success="handleDeleteSuccess"
+                @delete-error="handleDeleteError"
+              />
+              <p v-else class="text-caption text-grey">Aucun document technique disponible</p>
+            </v-card-text>
+
+            <!-- Documents de l'équipement -->
+            <v-card-text>
+              <h4 class="mb-2">Documents de l'équipement</h4>
+              <DocumentList
+                v-if="equipmentDocuments.length > 0"
+                :documents="equipmentDocuments"
+                :show-type="true"
+                :show-delete="false"
+                @download-success="handleDownloadSuccess"
+                @download-error="handleDownloadError"
+                @delete-success="handleDeleteSuccess"
+                @delete-error="handleDeleteError"
+              />
+              <p v-else class="text-caption text-grey">Aucun document associé à l'équipement</p>
+            </v-card-text>
+          </v-card>
+        </v-col>
+
+        <!-- Section droite : Image, consommables, interventions et actions -->
+        <v-col cols="12" md="8">
+          <!-- Section image -->
+          <v-card elevation="2" class="mb-4">
+            <v-img v-if="data.lienImage" :src="`${BASE_URL}/media/${data.lienImage}`" aspect-ratio="4/3" class="rounded-lg"
+              style="max-height: 30vh; object-fit: cover;" alt="Image de l'équipement">
+              <template v-slot:placeholder>
+                <v-row class="fill-height ma-0" align="center" justify="center">
+                  <v-icon size="64" color="grey-lighten-2">mdi-image-off</v-icon>
+                </v-row>
+              </template>
+            </v-img>
+            <div v-else class="d-flex align-center justify-center pa-8">
+              <v-icon size="64" color="grey-lighten-2">mdi-image-off</v-icon>
+            </div>
+          </v-card>
+
+          <!-- Boutons d'action -->
+          <v-card elevation="2" class="mb-4">
+            <v-card-actions class="justify-center pa-4">
+              <v-btn color="warning" prepend-icon="mdi-alert-circle" @click="signalFailure" v-if="store.getters.hasPermission('di:create')">
+                Créer une demande d'intervention (DI)
+              </v-btn>
+            </v-card-actions>
+          </v-card>
+
+          <!-- Section compteurs -->
+          <div>
+            <v-card elevation="2" class="mb-4" v-if="store.getters.hasPermission('cp:viewList')">
+              <v-card-title class="text-h6">Compteurs</v-card-title>
+              <v-divider></v-divider>
+              <v-card-text>
+
+                <v-data-table v-if="data.compteurs && data.compteurs.length > 0" :items="data.compteurs"
+                  :headers="TABLE_HEADERS.COUNTER" class="elevation-1" hide-default-footer>
+
+                  <template #item.valeurCourante="{ item }">
+                    {{ item.type === 'Calendaire' 
+                        ? new Date(item.valeurCourante).toLocaleDateString('fr-FR') 
+                        : item.valeurCourante 
+                    }}
+                  </template>
+
+
+
+                  <template #item.action="{ item }">
+                    <v-btn icon size="small" @click="viewCounter(item)">
+                      <v-icon>mdi-eye</v-icon>
+                    </v-btn>
+                  </template>
+                </v-data-table>
+                <p v-else class="text-caption text-grey">Aucun compteur disponible</p>
+
+              </v-card-text>
+              <div class="justify-end d-flex">
+                <v-btn text color="primary align-self-end" class="my-2 mx-2" @click="openAddCounterDialog" v-if="store.getters.hasPermission('cp:create')">
+                  Ajouter un compteur
+                </v-btn>
+              </div>
+            </v-card>
+
+          </div>
+
+
+          <!-- Historique des interventions -->
+          <div>
+            <v-card elevation="2" class="mb-4">
+              <v-card-title class="text-h6">Interventions</v-card-title>
+              <v-divider></v-divider>
+              <v-card-text>
+                <v-data-table v-if="data.bons_travail && data.bons_travail.length > 0" :items="data.bons_travail"
+                  :headers="TABLE_HEADERS.INTERVENTIONS_EQUIPMENT" class="elevation-1" hide-default-footer>
+                  <template #item.date_assignation="{ item }">
+                    {{ formatDate(item.date_assignation) }}
+                  </template>
+                  <template #item.statut="{ item }">
+                    <v-chip :color="getStatusColor(item.statut)" dark size="small">
+                      {{ INTERVENTION_STATUS[item.statut] || item.statut }}
                     </v-chip>
-                  </p>
-                </v-col>
-              </v-row>
-
-              <!-- Section documentation -->
-                <v-card elevation="1" class="rounded-lg pa-2 mt-4">
-                  <v-card-title class="font-weight-bold text-uppercase text-primary">Documentation</v-card-title>
-
-                  <!-- Documents techniques -->
-                  <v-card-subtitle class="pt-4">Documents techniques</v-card-subtitle>
-                  <v-data-table
-                    :headers="technical_documents_headers"
-                    :items="equipement.liste_documents_techniques"
-                    item-value="nomDocumentTechnique"
-                    class="elevation-1 rounded-lg mb-4"
-                    hide-default-footer
-                  >
-                    <template v-slot:item="{ item }">
-                      <tr>
-                        <td>{{ item.nomDocumentTechnique }}</td>
-                        <td>
-                          <v-btn
-                            icon
-                            small
-                            color="primary"
-                            center="center"
-                            @click="download_document(item.lienDocumentTechnique, item.nomDocumentTechnique)"
-                          >
-                            <v-icon size="small">mdi-download</v-icon>
-                          </v-btn>
-                        </td>
-                      </tr>
-                    </template>
-                  </v-data-table>
-
-                  <!-- Autres documents -->
-                  <v-card-subtitle class="pt-4">Autres documents</v-card-subtitle>
-                  <v-data-table
-                    :headers="others_documents_headers"
-                    :items="others_documents"
-                    class="elevation-1 rounded-lg"
-                    hide-default-footer
-                  >
-                    <template v-slot:item="{ item }">
-                      <tr>
-                        <td>{{ item.type }}</td>
-                        <td>{{ item.nomDocument }}</td>
-                        <td>
-                          <v-btn
-                            icon
-                            small
-                            color="primary"
-                            @click="download_document(item.lienDocument, item.nomDocument)"
-                          >
-                            <v-icon size="small">mdi-download</v-icon>
-                          </v-btn>
-                        </td>
-                      </tr>
-                    </template>
-                  </v-data-table>
-                </v-card>
-            </v-card>
-          </v-col>
-
-          <!-- Section droite : Image, consommables, maintenance et actions -->
-          <v-col cols="6">
-            <!-- Section image -->
-            <v-card elevation="1" class="rounded-lg pa-2 mb-4">
-              <v-img
-                :src="equipement.lienImageEquipement"
-                aspect-ratio="4/3"
-                class="rounded-lg"
-                style="max-height: 30vh;"
-                alt="Image de l'équipement"
-              ></v-img>
+                  </template>
+                  <template #item.action="{ item }">
+                    <v-btn icon size="small" @click="viewIntervention(item)">
+                      <v-icon>mdi-eye</v-icon>
+                    </v-btn>
+                  </template>
+                </v-data-table>
+                <p v-else class="text-caption text-grey">Aucune intervention enregistrée</p>
+              </v-card-text>
             </v-card>
 
-            <!-- Bouton d'action -->
-            <v-card elevation="1" class="rounded-lg pa-2 mb-4">
-              <v-card-actions class="justify-center">
-                <!-- <v-btn color="primary" @click="edit_equipment">
-                  Modifier l'équipement
-                </v-btn> -->
-                <v-btn color="warning" @click="signal_failure">
-                  Signaler une défaillance
-                </v-btn>
-              </v-card-actions>
-            </v-card>
 
-            
-            <!-- Section consommables -->
-            <v-card elevation="1" class="rounded-lg pa-2 mb-4">
-              <v-card-title class="font-weight-bold text-uppercase text-primary">
-                Consommables
-              </v-card-title>
-              <v-data-table
-                :items="equipement.liste_consommables"
-                :headers="consumable_headers"
-                class="elevation-1 rounded-lg"
-                hide-default-footer
-              ></v-data-table>
-            </v-card>
+          </div>
 
-            <!-- Historique de maintenance -->
-            <v-card elevation="1" class="rounded-lg pa-2 mb-4">
-              <v-card-title class="font-weight-bold text-uppercase text-primary">
-                Interventions
-              </v-card-title>
-              <v-data-table
-                :items="equipement.liste_interventions"
-                :headers="interventions_headers"
-                class="elevation-1 rounded-lg"
-                hide-default-footer
-              >
-              <template v-slot:item.dateAssignation="{ item }">
-                {{ format_date(item.dateAssignation) }}
-              </template>
-              <template v-slot:item.action="{ item }">
-                <v-btn icon @click="view_intervention(item)">
-                  <v-icon size="small">mdi-eye</v-icon>
-                </v-btn>
-              </template>
-            </v-data-table>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-container>
-      <v-progress-circular
-        v-else
-        indeterminate
-        color="primary"
-        size="64"
-      ></v-progress-circular>
-    </v-main>
-  </v-app>
+
+          <!-- Section consommables -->
+          <v-card elevation="2" class="mb-4">
+            <v-card-title class="text-h6">Consommables</v-card-title>
+            <v-divider></v-divider>
+            <v-card-text>
+              <v-data-table v-if="data.consommables && data.consommables.length > 0" :items="data.consommables"
+                :headers="TABLE_HEADERS.CONSUMABLES" class="elevation-1" hide-default-footer>
+                <template #item.reference="{ item }">
+                  {{ item.reference || 'Non spécifié' }}
+                </template>
+                <template #item.fabricant="{ item }">
+                  {{ item.fabricant || 'Non spécifié' }}
+                </template>
+                <template #item.designation="{ item }">
+                  {{ item.designation || 'Sans nom' }}
+                </template>
+
+              </v-data-table>
+              <p v-else class="text-caption text-grey">Aucun consommable associé</p>
+            </v-card-text>
+          </v-card>
+        </v-col>
+      </v-row>
+    </template>
+  </BaseDetailView>
+
+  <!-- Bouton flottant en bas à droite -->
+  <div class="floating-buttons" v-if="showEditButton">
+    <v-btn 
+      v-if="!equipement.archive"
+      color="warning" 
+      size="large" 
+      icon 
+      elevation="4"
+      class="mb-3 d-block"
+      @click="showArchiveDialog = true"
+    >
+      <v-icon size="large">mdi-archive-arrow-down</v-icon>
+      <v-tooltip activator="parent" location="left">
+        Archiver l'équipement
+      </v-tooltip>
+    </v-btn>
+
+    <v-btn color="primary" size="large" icon elevation="4" class="d-block"
+      @click="editCurrentEquip()">
+      <v-icon size="large">mdi-pencil</v-icon>
+      <v-tooltip activator="parent" location="left">
+        {{ editButtonText }}
+      </v-tooltip>
+    </v-btn>
+  </div>
+
+  <ConfirmationModal v-model="showArchiveDialog"
+    title="Confirmer l'archivage"
+    message="Êtes-vous sûr de vouloir archiver cet équipement ?
+          Il ne sera plus visible dans la liste des équipements."
+    confirmText="Archiver"
+    @confirm="archiveEquipment"
+    @cancel="showArchiveDialog = false"
+  />
+
+  <!-- Dialog pour ajouter un compteur -->
+  <v-dialog v-model="showCounterDialog" max-width="600px" @click:outside="closeCounterDialog">
+    <v-card>
+      <v-card-title>Ajouter un compteur</v-card-title>
+      <v-divider></v-divider>
+      <v-card-text>
+        <CounterInlineForm 
+          v-if="currentCounter"
+          v-model="currentCounter" 
+          :is-edit-mode="false"
+          @save="saveCounter" 
+          @cancel="closeCounterDialog"
+        />
+      </v-card-text>
+    </v-card>
+  </v-dialog>
 </template>
 
-<script>
-import api , { BASE_URL } from '@/services/api';
-import { useRouter } from 'vue-router';
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { useStore } from 'vuex';
+import { useRouter, useRoute } from 'vue-router';
+import BaseDetailView from '@/components/common/BaseDetailView.vue';
+import CounterInlineForm from '@/components/Forms/CounterInlineForm.vue';
+import DocumentList from '@/components/DocumentList.vue';
+import ConfirmationModal from '@/components/common/ConfirmationModal.vue';
+import { useApi } from '@/composables/useApi';
+import { getStatusColor, getStatusLabel } from '@/utils/helpers';
+import { API_BASE_URL, BASE_URL, INTERVENTION_STATUS, TABLE_HEADERS } from '@/utils/constants';
 
+const router = useRouter();
+const route = useRoute();
+const api = useApi(API_BASE_URL);
+const store = useStore();
 
-export default {
-  name: 'EquipmentDetail',
-  setup() {
-    const router = useRouter();
-    return { router };
-  },
-  data() {
-    
-    return {
-      is_loading: true,
-      equipement: {},
-      technical_documents_headers: [
-        { title: "Document technique", value: "nomDocumentTechnique", align: "start" },
-        { title: "Télécharger", value: "action", align: "start", sortable: false }
-      ],
-      others_documents_headers: [
-        { title: "Type", value: "type", align: "start" },
-        { title: "Document", value: "nomDocument", align: "start" },
-        { title: "Télécharger", value: "action", align: "start", sortable: false }
-      ],
-      consumable_headers: [
-        { title: "Désignation", value: "designation" },
-        { title: "Fabricant", value: "fabricant.nomFabricant" }
-      ],
-      interventions_headers: [
-        { title: "Nom", value: "nomIntervention" },
-        { title: "Date d'assignation", value: "dateAssignation" },
-        { title: "Visualiser", value: "action", align: "start" }
-      ]
-    };
-  },
-  
-  computed: {
+const equipement = computed(() => api.data.value || {});
+const isLoading = computed(() => api.loading.value);
+const errorMessage = ref('');
+const successMessage = ref('');
+const showEditButton = ref(store.getters.hasPermission('eq:edit'));
+const editButtonText = ref('Modifier l\'équipement');
 
+// Archive
+const showArchiveDialog = ref(false);
+const archiving = ref(false);
 
-    equipment_details() {
-      if (!this.equipement) return {};
-      const { 
-        reference, designation, dateMiseEnService, prixAchat, 
-        preventifGlissant, joursIntervalleMaintenance
-      } = this.equipement;
-      const lieu = this.equipement.lieu ? this.equipement.lieu.nomLieu : '';
-      const modele = this.equipement.modeleEquipement ? this.equipement.modeleEquipement.nomModeleEquipement : '';
-      const fournisseur = this.equipement.fournisseur ? this.equipement.fournisseur.nomFournisseur : '';
-      const fabricant = this.equipement.fabricant ? this.equipement.fabricant.nomFabricant : '';
-      const statut = this.equipement.dernier_statut ? this.equipement.dernier_statut.statutEquipement : '';
-      
-      return { 
-        reference, designation, dateMiseEnService, prixAchat, 
-        preventifGlissant, joursIntervalleMaintenance,
-        lieu, modele, fournisseur, fabricant, statut
-      };
-    },
+const archiveEquipment = async () => {
+  archiving.value = true;
+  try {
+    await api.patch(`equipements/${route.params.id}/set-archive/`, { archive: true });
+    successMessage.value = 'Équipement archivé avec succès';
+    showArchiveDialog.value = false;
+    setTimeout(() => {
+      router.push({ name: 'EquipmentList' });
+    }, 1000);
+  } catch (error) {
+    console.error("Erreur lors de l'archivage:", error);
+    errorMessage.value = "Erreur lors de l'archivage de l'équipement";
+    showArchiveDialog.value = false;
+  } finally {
+    archiving.value = false;
+  }
+};
 
+// Dialog compteur
+const showCounterDialog = ref(false);
+const currentCounter = ref(null);
 
-    others_documents() {
-      const documents_failure = (this.equipement.liste_documents_defaillance || []).map(doc => ({
-        type: 'Demande de BT',
-        nomDocument: doc.nomDocumentDefaillance,
-        lienDocument: doc.lienDocumentDefaillance
-      }));
-      const documents_intervention = (this.equipement.liste_documents_intervention || []).map(doc => ({
-        type: 'Intervention',
-        nomDocument: doc.nomDocumentIntervention,
-        lienDocument: doc.lienDocumentIntervention
-      }));
-      return [...documents_failure, ...documents_intervention];
+const getEmptyCounter = () => ({
+  nom: '',
+  unite: 'heures',
+  valeurCourante: 0,
+  estPrincipal: false,
+  type: 'Numérique'
+});
+
+// Documents des plans de maintenance (techniques)
+const technicalDocuments = computed(() => {
+  const docs = equipement.value.documents || [];
+  return docs.map(doc => ({
+    id: doc.id,
+    titre: doc.titre,
+    path: doc.path,
+    type_nom: doc.type_nom || '-'
+  }));
+});
+
+// Documents directement associés à l'équipement
+const equipmentDocuments = computed(() => {
+  const docs = equipement.value.documents_equipement || [];
+  return docs.map(doc => ({
+    id: doc.id,
+    titre: doc.titre,
+    path: doc.path,
+    type_nom: doc.type_nom || '-'
+  }));
+});
+
+const equipmentDetails = computed(() => {
+  if (!equipement.value) return {};
+  const { id,
+    reference, designation, dateMiseEnService, prixAchat
+  } = equipement.value;
+
+  const lieu = equipement.value.lieu?.nomLieu || '';
+  const modele = equipement.value.modele?.nom || '';
+  const fournisseur = equipement.value.fournisseur?.nom || '';
+  const fabricant = equipement.value.fabricant?.nom || '';
+  const statut = equipement.value.dernier_statut?.statut || '';
+
+  return {
+    id,
+    reference, designation, dateMiseEnService, prixAchat,
+    lieu, modele, fournisseur, fabricant, statut
+  };
+});
+
+const fetchEquipmentData = async () => {
+  errorMessage.value = '';
+  try {
+    await api.get(`equipement/${route.params.id}/affichage/?seuils_lite=true`);
+  } catch (error) {
+    console.error("Erreur lors de la récupération des données de l'équipement:", error);
+    errorMessage.value = "Erreur lors du chargement de l'équipement";
+  }
+};
+
+const formatLabel = (key) => {
+  const labels = {
+    reference: 'Référence',
+    designation: 'Désignation',
+    dateMiseEnService: 'Date de mise en service',
+    prixAchat: "Prix d'achat",
+    lieu: 'Lieu',
+    modele: 'Modèle',
+    fournisseur: 'Fournisseur',
+    fabricant: 'Fabricant',
+    statut: 'Statut'
+  };
+  return labels[key] || key;
+};
+
+const isoDateTimeRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
+const formatDate = (isoString) => {
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return isoString;
+
+  return d.toLocaleDateString('fr-FR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).replace(' ', ' à ');
+};
+
+const formatValue = (value) => {
+  if (value === null || value === undefined) return '-';
+
+  if (typeof value === 'boolean') {
+    return value ? 'Oui' : 'Non';
+  }
+
+  if (typeof value === 'number') {
+    return value.toLocaleString('fr-FR');
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+
+    if (isoDateTimeRegex.test(trimmed)) {
+      const ts = Date.parse(trimmed);
+      if (!isNaN(ts)) {
+        return formatDate(trimmed);
+      }
+      return trimmed;
     }
-  },
 
-  methods: {
-    async fetch_equipment_data() {
-      try {
-        const response = await api.getEquipementAffichage(this.$route.params.reference);
-        this.equipement = response.data;
-        this.is_loading = false;
-      } catch (error) {
-        console.error("Erreur lors de la récupération des données de l'équipement:", error);
-        this.is_loading = false;
+    const isoDateOnly = /^\d{4}-\d{2}-\d{2}$/;
+    if (isoDateOnly.test(trimmed)) {
+      const ts = Date.parse(trimmed);
+      if (!isNaN(ts)) {
+        return new Intl.DateTimeFormat('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts));
       }
-    },
+      return trimmed;
+    }
 
-    get_status_color(status) {
-      switch (status) {
-        case 'En fonctionnement':
-          return 'green';
-        case 'Dégradé':
-          return 'orange';
-        case 'À l\'arrêt':
-          return 'red';
-        case 'Rebuté':
-          return 'grey';
-        default:
-          return 'blue';
-      }
-    },
+    return trimmed === '' ? '-' : trimmed;
+  }
+
+  return String(value) || '-';
+};
 
 
-    format_date(dateString) {
-      if (!dateString) return '';
-      const date = new Date(dateString);
-      return date.toLocaleString('fr-FR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      }).replace(',', '');
-    },
-    
-    format_label(key) {
-      const labels = {
-        reference: 'Référence',
-        designation: 'Désignation',
-        dateMiseEnService: 'Date de mise en service',
-        prixAchat: 'Prix d\'achat',
-        preventifGlissant: 'Préventif glissant',
-        joursIntervalleMaintenance: 'Intervalle de maintenance (jours)',
-        lieu: 'Lieu',
-        modele: 'Modèle',
-        fournisseur: 'Fournisseur',
-        fabricant: 'Fabricant',
-        statut: 'Statut'
-      };
-      return labels[key] || key;
-    },
-
-    format_value(value) {
-      if (typeof value === 'boolean') {
-        return value ? 'Oui' : 'Non';
-      }
-      if (typeof value === 'number') {
-        return value.toLocaleString();
-      }
-      return value;
-    },
-
-    view_intervention(intervention) {
-      this.router.push({
+const viewIntervention = (intervention) => {
+  if (intervention && intervention.id) {
+    if(route.query.from === 'dashboard') {
+      router.push({
         name: 'InterventionDetail',
-        params: { id: intervention.id }
+        params: { id: intervention.id },
+        query: { from: route.query.from }
       });
-    },
+      return;
+    }
 
-    // edit_equipment() {
-    //   this.router.push({
-    //     name: 'EditEquipment',
-    //     params: { equipementReference: this.equipement.reference }
-    //   });
-  
-    // },
 
-    signal_failure() {
-      this.router.push({
-        name: 'CreateFailure',
-        params: { equipementReference: this.equipement.reference }
-      });
-    },
+    router.push({
+      name: 'InterventionDetail',
+      params: { id: intervention.id },
+      query: { from: 'equipment', equipmentId: equipement.value.id }
+    });
+  }
+};
 
-    download_document(lien, nomFichier) {
-        const cleaned_link = lien.startsWith('/media/') ? lien : `/media/${lien.split('/media/').pop()}`;
-        const full_url = `${BASE_URL}${cleaned_link}`;
+const signalFailure = () => {
+  if (equipement.value.reference) {
+    router.push({
+      name: 'CreateFailure',
+      params: { equipementId: equipement.value.id }
+    });
+  }
+};
 
-        fetch(full_url)
-          .then(response => {
-            if (!response.ok) {
-              throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            return response.blob();
-          })
-          .then(blob => {
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.style.display = 'none';
-            a.href = url;
-            a.download = nomFichier;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-          })
-          .catch(error => {
-            alert('Erreur lors du téléchargement du fichier. Veuillez réessayer.');
-          });
-      },
-    
-  },
+const viewCounter = (counter) => {
+  router.push({
+    name: 'CounterDetail',
+    params: { id: counter.id },
+    query: { from: 'equipment', equipmentId: equipmentDetails.value.id }
+  });
+};
 
-  created() {
-    this.fetch_equipment_data();
+const openAddCounterDialog = () => {
+  currentCounter.value = getEmptyCounter();
+  showCounterDialog.value = true;
+};
+
+const closeCounterDialog = () => {
+  showCounterDialog.value = false;
+  currentCounter.value = null;
+};
+
+const saveCounter = async () => {
+  try {
+    const fd = new FormData();
+
+    const counterData = {
+      nom: currentCounter.value.nom,
+      unite: currentCounter.value.unite,
+      valeurCourante: currentCounter.value.valeurCourante ?? 0,
+      estPrincipal: currentCounter.value.estPrincipal,
+      equipement: route.params.id,
+      type: currentCounter.value.type
+    };
+
+    fd.append('compteur', JSON.stringify(counterData));
+
+    const counterApi = useApi(API_BASE_URL);
+    await counterApi.post('compteurs/', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+
+    successMessage.value = 'Compteur créé avec succès';
+    closeCounterDialog();
+    await fetchEquipmentData();
+
+    setTimeout(() => successMessage.value = '', 3000);
+  } catch (error) {
+    console.error('Erreur lors de la création du compteur:', error);
+    errorMessage.value = 'Erreur lors de la création du compteur';
   }
 };
 
 
 
+const handleDownloadSuccess = (message) => {
+  successMessage.value = message;
+  setTimeout(() => successMessage.value = '', 3000);
+};
+
+const handleDownloadError = (message) => {
+  errorMessage.value = message;
+  setTimeout(() => errorMessage.value = '', 3000);
+};
+
+const handleDeleteSuccess = async () => {
+  successMessage.value = 'Document supprimé avec succès';
+  await fetchEquipmentData();
+  setTimeout(() => successMessage.value = '', 3000);
+};
+
+const handleDeleteError = (message) => {
+  errorMessage.value = message;
+  setTimeout(() => errorMessage.value = '', 3000);
+};
+
+onMounted(() => {
+  fetchEquipmentData();
+});
+
+const editCurrentEquip = () => [
+  router.push({
+    name: 'EditEquipment',
+    params: { id: equipmentDetails.value.id },
+    query: { from: 'equipment', equipmentId: equipmentDetails.value.id }
+  })
+]
 </script>
 
 <style scoped>
-.text-primary {
-  color: #05004E;
+.detail-field {
+  margin-bottom: 16px;
 }
 
-.text-dark {
-  color: #3C3C3C;
+.detail-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--text-color);
+  opacity: 0.7;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
-.v-card {
-  background-color: #FFFFFF;
+.detail-value {
+  font-size: 1rem;
+  color: var(--text-color);
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
 }
 
-.v-btn {
-  background-color: #F1F5FF;
-}
-
-.eye-icon {
-  width: 24px;
-  height: 24px;
-}
-
-h1 {
-  color: #05004E;
+/*****************
+  Bouton flottant
+*****************/
+.floating-buttons {
+  position: fixed !important;
+  bottom: 24px;
+  right: 24px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 </style>

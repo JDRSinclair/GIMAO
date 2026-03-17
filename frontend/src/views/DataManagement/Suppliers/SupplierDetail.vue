@@ -1,103 +1,150 @@
 <template>
-  <v-container>
-    <v-row justify="center">
-      <v-col cols="12" md="8">
-        <v-card v-if="supplier">
-          <v-card-title>Détails du fournisseur</v-card-title>
-          <v-card-text>
-            <v-alert v-if="error_message" type="error">
-              {{ error_message }}
-            </v-alert>
-            <v-list>
-              <v-list-item>
-                <v-list-item-title>Nom du fournisseur:</v-list-item-title>
-                <v-list-item-subtitle>{{ supplier.nomFournisseur }}</v-list-item-subtitle>
-              </v-list-item>
-              <v-list-item>
-                <v-list-item-title>Adresse:</v-list-item-title>
-                <v-list-item-subtitle>
-                  {{ supplier.numRue }} {{ supplier.nomRue }}, {{ supplier.codePostal }} {{ supplier.ville }}
-                </v-list-item-subtitle>
-              </v-list-item>
-              <v-list-item>
-                <v-list-item-title>Pays:</v-list-item-title>
-                <v-list-item-subtitle>{{ supplier.paysFournisseur }}</v-list-item-subtitle>
-              </v-list-item>
-              <v-list-item>
-                <v-list-item-title>Email:</v-list-item-title>
-                <v-list-item-subtitle>{{ supplier.mailFournisseur }}</v-list-item-subtitle>
-              </v-list-item>
-              <v-list-item>
-                <v-list-item-title>Téléphone:</v-list-item-title>
-                <v-list-item-subtitle>{{ supplier.numTelephoneFournisseur }}</v-list-item-subtitle>
-              </v-list-item>
-              <v-list-item>
-                <v-list-item-title>Service Après-Vente:</v-list-item-title>
-                <v-list-item-subtitle>{{ supplier.serviceApresVente ? 'Oui' : 'Non' }}</v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
-          </v-card-text>
-          <v-card-actions>
-            <v-btn color="primary" @click="go_back">
-              Retour
-            </v-btn>
-            <v-spacer></v-spacer>
-          </v-card-actions>
-        </v-card>
-        <v-alert v-else-if="is_loading" type="info">
-          Chargement du fournisseur...
-        </v-alert>
-        <v-alert v-else type="warning">
-          Fournisseur non trouvé
-        </v-alert>
-      </v-col>
-    </v-row>
-  </v-container>
+  <BaseDetailView :data="supplierData" :loading="isLoading" :error-message="errorMessage"
+    :title="'Détail du fournisseur'" :success-message="successMessage" :auto-display="false"
+    :show-edit-button="false" @delete="handleDelete" @clear-error="errorMessage = ''"
+    @clear-success="successMessage = ''">
+    <template #default="{ data }">
+      <v-row v-if="data" dense>
+
+        <!-- Informations générales -->
+        <v-col cols="12">
+          <h3 class="text-h6 mb-3">Informations générales</h3>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Nom</strong>
+          <div>{{ data.nom }}</div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Email</strong>
+          <div>{{ data.email }}</div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Téléphone</strong>
+          <div>{{ data.numTelephone }}</div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Service après-vente</strong>
+          <div>
+            <v-chip :color="data.serviceApresVente ? 'success' : 'error'" variant="outlined" size="small">
+              {{ data.serviceApresVente ? 'Oui' : 'Non' }}
+            </v-chip>
+          </div>
+        </v-col>
+
+        <!-- Adresse -->
+        <v-col cols="12" class="mt-4">
+          <h3 class="text-h6 mb-3">Adresse</h3>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Rue</strong>
+          <div>
+            {{ data.adresse.numero }} {{ data.adresse.rue }}
+          </div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Complément</strong>
+          <div>
+            {{ data.adresse.complement || '-' }}
+          </div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Ville</strong>
+          <div>{{ data.adresse.ville }}</div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Code postal</strong>
+          <div>{{ data.adresse.code_postal }}</div>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <strong>Pays</strong>
+          <div>{{ data.adresse.pays }}</div>
+        </v-col>
+
+      </v-row>
+
+      <v-row v-else>
+        <v-col>
+          <v-alert type="info" outlined>
+            Aucune donnée disponible pour ce fournisseur.
+          </v-alert>
+        </v-col>
+      </v-row>
+    </template>
+  </BaseDetailView>
+
+
+  <!-- Bouton flottant pour modifier -->
+  <v-btn color="primary" size="large" icon class="floating-edit-button" elevation="4" @click="editSupplier" v-if="store.getters.hasPermission('sup:edit')">
+    <v-icon size="large">mdi-pencil</v-icon>
+    <v-tooltip activator="parent" location="left">
+      Modifier le fournisseur
+    </v-tooltip>
+  </v-btn>
+
+
+
+
 </template>
 
-<script>
-import { ref, onMounted } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
-import api from '@/services/api';
+<script setup>
 
-export default {
-  setup() {
-    const router = useRouter();
-    const route = useRoute();
-    const supplier = ref(null);
-    const error_message = ref('');
-    const is_loading = ref(true);
-    const show_delete_confirmation = ref(false);
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useStore } from 'vuex';
+import BaseDetailView from '@/components/common/BaseDetailView.vue';
+import { useApi } from '@/composables/useApi';
+import { API_BASE_URL } from '@/utils/constants.js';
 
-    const get_supplier = async () => {
-      is_loading.value = true;
-      error_message.value = '';
-      try {
-        const response = await api.getFournisseur(route.params.id);
-        supplier.value = response.data;
-      } catch (error) {
-        console.error('Error fetching supplier:', error);
-        error_message.value = 'Erreur lors de la récupération du fournisseur.';
-      } finally {
-        is_loading.value = false;
-      }
-    };
+// Données
+const route = useRoute();
+const router = useRouter();
+const store = useStore();
+const supplierId = route.params.id;
+const supplierData = ref(null);
+const isLoading = ref(true);
+const api = useApi(API_BASE_URL);
+const edition = ref(false);
 
-    const go_back = () => {
-      router.go(-1);
-    };
 
-    onMounted(() => {
-      get_supplier();
-    });
+onMounted(async () => {
+  loadSupplierData();
+});
 
-    return {
-      supplier,
-      error_message,
-      is_loading,
-      go_back,
-      show_delete_confirmation
-    };
+const loadSupplierData = async () => {
+  isLoading.value = true;
+  try {
+    supplierData.value = await api.get(`fournisseurs/${supplierId}`);
+  } catch (error) {
+    console.error('Error loading supplier data:', error);
+  } finally {
+    isLoading.value = false;
   }
 };
+
+const editSupplier = () => {
+  router.push({
+    name: 'EditSupplier',
+    params: { id: supplierId }
+  });
+};
+
+
 </script>
+
+<style scoped>
+.floating-edit-button {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 1000;
+}
+</style>
