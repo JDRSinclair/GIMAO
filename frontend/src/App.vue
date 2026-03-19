@@ -1,69 +1,109 @@
 <template>
   <v-app>
-    <NavigationDrawer :items="menuItems" />
-    <TopNavBar :pageTitle="GIMAO" />
+
+    <!-- Navigation (si page privée ET utilisateur a menu) -->
+    <template v-if="!isPublicPage && userHasMenu">
+
+      <!-- Sidebar desktop -->
+      <Sidebar v-if="!isMobile && userHasMenu" />
+
+      <!-- TopBar mobile (hamburger) -->
+      <TopBar v-if="isMobile && userHasMenu" />
+
+      <!-- AppBar desktop -->
+      <v-app-bar v-if="!isMobile" app :color="isDarkTheme ? 'surface' : 'white'" elevation="1">
+        <v-toolbar-title class="font-weight-bold ml-4">
+          {{ pageTitle }}
+        </v-toolbar-title>
+
+        <v-spacer />
+
+        <v-btn
+          icon
+          variant="text"
+          class="mr-4"
+          :title="themeToggleLabel"
+          @click="handleThemeToggle"
+        >
+          <v-icon>{{ themeToggleIcon }}</v-icon>
+        </v-btn>
+      </v-app-bar>
+
+    </template>
+
     <v-main>
+      <Breadcrumb v-if="!isPublicPage" />
       <router-view />
     </v-main>
+
   </v-app>
 </template>
 
-<script>
-import NavigationDrawer from '@/components/NavigationBar.vue';
-import TopNavBar from "@/components/TopBar.vue";
 
-export default {
-  name: 'App',
-  components: {
-    NavigationDrawer,
-    TopNavBar,
-  },
-  
-  data() {
-    return {
-      currentPageTitle: '',
-      menuItems: [
-        { name: 'Tableau de bord', icon: require('@/assets/images/Graphe.svg'), routeName: 'Dashboard' },
-        { name: 'Equipements', icon: require('@/assets/images/Outils.svg'), routeName: 'Equipements' },
-        { name: 'InterventionList', icon: require('@/assets/images/Maintenance.svg'), routeName: 'InterventionList' },
-        { name: 'Techniciens', icon: require('@/assets/images/Techniciens.svg'), routeName: 'Techniciens' },
-      ],
-    };
-  },
-  
-  watch: {
-    $route: {
-      immediate: true,
-      handler(to) {
-        this.currentPageTitle = to.meta.title || 'GIMAO';
-      }
-    }
-  }
-};
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useStore } from 'vuex'
+import { useRoute, useRouter } from 'vue-router'
+
+import Sidebar from '@/components/SideBar.vue'
+import TopBar from '@/components/TopBar.vue'
+import Breadcrumb from '@/components/Breadcrumb.vue'
+import vuetify from '@/plugins/vuetify'
+import { toggleTheme } from '@/utils/theme'
+
+const store = useStore()
+const route = useRoute()
+const router = useRouter()
+/**
+ * Mobile
+ */
+const isMobile = ref(false)
+
+const checkIfMobile = () => {
+  isMobile.value = window.innerWidth < 960 // breakpoint md Vuetify
+}
+
+/**
+ * Auth / rôles
+ */
+const userRole = computed(() => store.getters.userRole)
+
+
+const userHasMenu = computed(() => {
+  return store.getters.hasPermission('menu:view') || store.getters.hasPermission('menu:dataManagement')
+})
+
+/**
+ * Pages publiques
+ */
+const isPublicPage = computed(() => route.meta?.public === true)
+
+/**
+ * Titre page
+ */
+const pageTitle = computed(() => route.meta?.title || 'GIMAO')
+const isDarkTheme = computed(() => vuetify.theme.global.current.value.dark)
+const themeToggleIcon = computed(() => (isDarkTheme.value ? 'mdi-weather-sunny' : 'mdi-weather-night'))
+const themeToggleLabel = computed(() => (
+  isDarkTheme.value ? 'Activer le mode clair' : 'Activer le mode sombre'
+))
+
+const handleThemeToggle = () => {
+  toggleTheme()
+}
+
+
+/**
+ * Lifecycle
+ */
+onMounted(() => {
+  store.dispatch('initAuth')
+
+  checkIfMobile()
+  window.addEventListener('resize', checkIfMobile)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', checkIfMobile)
+})
 </script>
-
-<style scoped>
-.text-primary {
-  color: #05004E;
-}
-
-.text-dark {
-  color: #3C3C3C;
-}
-
-.v-card {
-  background-color: #FFFFFF;
-}
-
-.v-btn {
-  background-color: #F1F5FF;
-  border-radius: 50%;
-}
-
-h1 {
-  color: #05004E;
-}
-</style>
-
-<title>GIMAO</title>
-<link rel="shortcut icon" href="<%= BASE_URL %>favicon.ico">
